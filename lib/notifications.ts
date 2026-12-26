@@ -1,121 +1,81 @@
-import { Platform } from "react-native";
-import Constants from "expo-constants";
+import notifee, {
+  AlarmType, AndroidCategory, AndroidImportance, AndroidNotificationSetting,
+  RepeatFrequency, TriggerType,
+} from "react-native-notify-kit";
 
-// expo-notifications throws in Expo Go on Android, so we only load it outside Expo Go
-const isExpoGo = Constants.appOwnership === "expo";
-const shouldSkipNotifications = isExpoGo && Platform.OS === "android";
-
-const CHANNEL_ID = "orbit-alarms-v2";
-
-let Notifications: any = null;
-
-if (!shouldSkipNotifications) {
-  Notifications = require("expo-notifications");
-
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-      shouldShowBanner: true,
-      shouldShowList: true,
-    }),
-  });
-}
+const CHANNEL_ID = "orbit-ring";
 
 export async function requestNotificationPermission(): Promise<boolean> {
-  if (shouldSkipNotifications) {
-    console.warn("Notifications are disabled in Expo Go on Android. Use a development build.");
-    return false;
+  await notifee.createChannel({
+    id: CHANNEL_ID, name: "Orbit alarms", importance: AndroidImportance.HIGH,
+    sound: "default", vibration: true, vibrationPattern: [300, 500],
+  });
+  await notifee.requestPermission();
+  const settings = await notifee.getNotificationSettings();
+  if (settings.android.alarm !== AndroidNotificationSetting.ENABLED) {
+    await notifee.openAlarmPermissionSettings();
   }
-  // Create the channel first: Android 13+ needs it before asking permission
-  if (Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-      name: "Orbit alarms",
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 250, 250, 250],
-      showBadge: true,
-      enableVibrate: true,
-    });
-  }
-  const { status: existing } = await Notifications.getPermissionsAsync();
-  let status = existing;
-  if (existing !== "granted") {
-    const req = await Notifications.requestPermissionsAsync();
-    status = req.status;
-  }
-  return status === "granted";
+  return true;
 }
 
-// Weekly repeating reminder for a class
-export async function scheduleClassAlarm(
-  dayOfWeek: number, // 0=Sunday ... 6=Saturday
-  startTime: string, // "HH:MM"
-  subject: string
-): Promise<string> {
-  if (shouldSkipNotifications) return "disabled-in-expo-go";
-  const [hour, minute] = startTime.split(":").map(Number);
-
-  return Notifications.scheduleNotificationAsync({
-    content: {
-      title: "Class starting",
-      body: subject,
-      data: { kind: "class", subject },
-      ...Platform.select({ ios: { sound: true } }),
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-      weekday: dayOfWeek + 1, // Expo uses 1=Sunday ... 7=Saturday
-      hour,
-      minute,
+export function ring(title: string, body: string) {
+  return {
+    title, body,
+    android: {
       channelId: CHANNEL_ID,
+      category: AndroidCategory.ALARM,
+      loopSound: true, // repeats until stopped
+      ongoing: true,
+      autoCancel: false,
+      pressAction: { id: "default" },
+      fullScreenAction: { id: "default" },
+      actions: [
+        { title: "Snooze 5 min", pressAction: { id: "snooze" } },
+        { title: "Stop", pressAction: { id: "stop" } },
+      ],
     },
-  });
+  };
 }
 
-// One-time reminder for a task
-export async function scheduleTaskAlarm(
-  taskDate: string, // "YYYY-MM-DD"
-  startTime: string, // "HH:MM"
-  title: string
-): Promise<string | null> {
-  if (shouldSkipNotifications) return null;
-  const [hour, minute] = startTime.split(":").map(Number);
-  const [year, month, day] = taskDate.split("-").map(Number);
-  const fireDate = new Date(year, month - 1, day, hour, minute, 0);
+export function at(timestamp: number, weekly = false) {
+  return {
+    type: TriggerType.TIMESTAMP as const,
+    timestamp,
+    ...(weekly ? { repeatFrequency: RepeatFrequency.WEEKLY } : {}),
+    alarmManager: { type: AlarmType.SET_ALARM_CLOCK },
+  };
+}
 
-  if (fireDate.getTime() <= Date.now()) return null; // don't schedule in the past
+export async function scheduleClassAlarm(dayOfWeek: number, startTime: string, subject: string): Promise<string> {
+  const [h, m] = startTime.split(":").map(Number);
+  const next = new Date();
+  next.setHours(h, m, 0, 0);
+  next.setDate(next.getDate() + ((dayOfWeek - next.getDay() + 7) % 7));
+  if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 7);
+  return notifee.createTriggerNotification(ring("Class starting", subject), at(next.getTime(), true));
+}
 
-  return Notifications.scheduleNotificationAsync({
-    content: {
-      title: "Task time",
-      body: title,
-      data: { kind: "task", title },
-      ...Platform.select({ ios: { sound: true } }),
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DATE,
-      date: fireDate,
-      channelId: CHANNEL_ID,
-    },
-  });
+export async function scheduleTaskAlarm(taskDate: string, startTime: string, title: string): Promise<string | null> {
+  const [y, mo, d] = taskDate.split("-").map(Number);
+  const [h, m] = startTime.split(":").map(Number);
+  const time = new Date(y, mo - 1, d, h, m).getTime();
+  if (time <= Date.now()) return null;
+  return notifee.createTriggerNotification(ring("Task time", title), at(time));
 }
 
 export async function cancelAlarm(notifId: string | null) {
-  if (!notifId || shouldSkipNotifications) return;
-  try {
-    await Notifications.cancelScheduledNotificationAsync(notifId);
-  } catch {
-    // already fired or cancelled
-  }
+  if (!notifId) return;
+  await notifee.cancelNotification(notifId);
+  await notifee.cancelNotification(`snooze-${notifId}`);
 }
 
+// Keeps snoozed alarms and an alarm that is ringing now
 export async function cancelAllAlarms() {
-  if (shouldSkipNotifications) return;
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  const ids = (await notifee.getTriggerNotificationIds()).filter((id) => !id.startsWith("snooze-"));
+  if (ids.length) await notifee.cancelTriggerNotifications(ids);
 }
 
 export async function getScheduledAlarms(): Promise<any[]> {
-  if (shouldSkipNotifications) return [];
-  return Notifications.getAllScheduledNotificationsAsync();
+  const list = await notifee.getTriggerNotifications();
+  return list.map((t) => ({ identifier: t.notification.id, content: { body: t.notification.body } }));
 }

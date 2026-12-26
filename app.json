@@ -33,7 +33,8 @@
           "color": "#F2A65A"
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "react-native-notify-kit"
     ],
     "extra": {
       "supabaseUrl": "https://aupiypcysntpzoybbkkf.supabase.co",
