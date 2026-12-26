@@ -1,166 +1,116 @@
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 
-// expo-notifications does not support scheduled local notifications on web (throws UnavailabilityError).
-// Also on Android in Expo Go (SDK 53+), importing expo-notifications can cause a runtime crash.
-const isWeb = Platform.OS === "web";
+// expo-notifications throws in Expo Go on Android, so we only load it outside Expo Go
 const isExpoGo = Constants.appOwnership === "expo";
-const shouldSkipNotifications = isWeb || (isExpoGo && Platform.OS === "android");
+const shouldSkipNotifications = isExpoGo && Platform.OS === "android";
 
-// Holds the dynamically loaded module on supported native platforms
+const CHANNEL_ID = "orbit-alarms-v2";
+
 let Notifications: any = null;
 
 if (!shouldSkipNotifications) {
-  try {
-    Notifications = require("expo-notifications");
+  Notifications = require("expo-notifications");
 
-    if (Notifications?.setNotificationHandler) {
-      Notifications.setNotificationHandler({
-        handleNotification: async () => ({
-          shouldShowAlert: true,
-          shouldPlaySound: true,
-          shouldSetBadge: false,
-          shouldShowBanner: true,
-          shouldShowList: true,
-        }),
-      });
-    }
-  } catch (err) {
-    console.warn("Failed to initialize expo-notifications:", err);
-  }
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  });
 }
 
 export async function requestNotificationPermission(): Promise<boolean> {
-  if (shouldSkipNotifications || !Notifications?.getPermissionsAsync) {
-    if (isWeb) {
-      return false;
-    }
-    console.warn("Notifications are disabled in Expo Go on Android to prevent crashes. Use a development build for full functionality.");
+  if (shouldSkipNotifications) {
+    console.warn("Notifications are disabled in Expo Go on Android. Use a development build.");
     return false;
   }
-  try {
-    const { status: existing } = await Notifications.getPermissionsAsync();
-    let status = existing;
-    if (existing !== "granted" && Notifications.requestPermissionsAsync) {
-      const req = await Notifications.requestPermissionsAsync();
-      status = req.status;
-    }
-    if (Platform.OS === "android" && Notifications.setNotificationChannelAsync) {
-      await Notifications.setNotificationChannelAsync("orbit-alarms-v2", {
-        name: "Orbit alarms",
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern: [0, 250, 250, 250],
-        showBadge: true,
-        enableVibrate: true,
-      });
-    }
-    return status === "granted";
-  } catch (err) {
-    console.error("Failed to request notification permission:", err);
-    return false;
+  // Create the channel first: Android 13+ needs it before asking permission
+  if (Platform.OS === "android") {
+    await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+      name: "Orbit alarms",
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 250, 250, 250],
+      showBadge: true,
+      enableVibrate: true,
+    });
   }
+  const { status: existing } = await Notifications.getPermissionsAsync();
+  let status = existing;
+  if (existing !== "granted") {
+    const req = await Notifications.requestPermissionsAsync();
+    status = req.status;
+  }
+  return status === "granted";
 }
 
-/**
- * Schedules a WEEKLY REPEATING local notification for a timetable class.
- * Safely returns null on web or unsupported platforms without throwing.
- */
+// Weekly repeating reminder for a class
 export async function scheduleClassAlarm(
-  dayOfWeek: number, // 0=Sunday ... 6=Saturday (our DB convention)
+  dayOfWeek: number, // 0=Sunday ... 6=Saturday
   startTime: string, // "HH:MM"
   subject: string
-): Promise<string | null> {
-  if (shouldSkipNotifications || !Notifications?.scheduleNotificationAsync) {
-    return null;
-  }
-  try {
-    const [hour, minute] = startTime.split(":").map(Number);
-    const weekday = dayOfWeek + 1; // convert to expo's 1-7 convention
+): Promise<string> {
+  if (shouldSkipNotifications) return "disabled-in-expo-go";
+  const [hour, minute] = startTime.split(":").map(Number);
 
-    const id = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: "Class starting",
-        body: subject,
-        data: { kind: "class", subject },
-        ...Platform.select({ ios: { sound: true } }),
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-        weekday, // 1 = Sunday ... 7 = Saturday
-        hour,
-        minute,
-        channelId: "orbit-alarms-v2",
-      },
-    });
-    return id;
-  } catch (err) {
-    console.warn("Class alarm could not be scheduled on this platform:", err);
-    return null;
-  }
+  return Notifications.scheduleNotificationAsync({
+    content: {
+      title: "Class starting",
+      body: subject,
+      data: { kind: "class", subject },
+      ...Platform.select({ ios: { sound: true } }),
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+      weekday: dayOfWeek + 1, // Expo uses 1=Sunday ... 7=Saturday
+      hour,
+      minute,
+      channelId: CHANNEL_ID,
+    },
+  });
 }
 
-/**
- * Schedules a ONE-TIME local notification for a task at a specific date + time.
- * Safely returns null on web or unsupported platforms without throwing.
- */
+// One-time reminder for a task
 export async function scheduleTaskAlarm(
   taskDate: string, // "YYYY-MM-DD"
   startTime: string, // "HH:MM"
   title: string
 ): Promise<string | null> {
-  if (shouldSkipNotifications || !Notifications?.scheduleNotificationAsync) {
-    return null;
-  }
-  try {
-    const [hour, minute] = startTime.split(":").map(Number);
-    const [year, month, day] = taskDate.split("-").map(Number);
-    const fireDate = new Date(year, month - 1, day, hour, minute, 0);
+  if (shouldSkipNotifications) return null;
+  const [hour, minute] = startTime.split(":").map(Number);
+  const [year, month, day] = taskDate.split("-").map(Number);
+  const fireDate = new Date(year, month - 1, day, hour, minute, 0);
 
-    if (fireDate.getTime() <= Date.now()) return null; // don't schedule for the past
+  if (fireDate.getTime() <= Date.now()) return null; // don't schedule in the past
 
-    const id = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: "Task time",
-        body: title,
-        data: { kind: "task", title },
-        ...Platform.select({ ios: { sound: true } }),
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: fireDate,
-        channelId: "orbit-alarms-v2",
-      },
-    });
-    return id;
-  } catch (err) {
-    console.warn("Task alarm could not be scheduled on this platform:", err);
-    return null;
-  }
+  return Notifications.scheduleNotificationAsync({
+    content: {
+      title: "Task time",
+      body: title,
+      data: { kind: "task", title },
+      ...Platform.select({ ios: { sound: true } }),
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: fireDate,
+      channelId: CHANNEL_ID,
+    },
+  });
 }
 
 export async function cancelAlarm(notifId: string | null) {
-  if (!notifId || shouldSkipNotifications || !Notifications?.cancelScheduledNotificationAsync) return;
+  if (!notifId || shouldSkipNotifications) return;
   try {
     await Notifications.cancelScheduledNotificationAsync(notifId);
   } catch {
-    // already fired or cancelled — safe to ignore
+    // already fired or cancelled
   }
 }
 
 export async function cancelAllAlarms() {
-  if (shouldSkipNotifications || !Notifications?.cancelAllScheduledNotificationsAsync) return;
-  try {
-    await Notifications.cancelAllScheduledNotificationsAsync();
-  } catch {
-    // safe to ignore
-  }
-}
-
-export async function getScheduledAlarms(): Promise<any[]> {
-  if (shouldSkipNotifications || !Notifications?.getAllScheduledNotificationsAsync) return [];
-  try {
-    return await Notifications.getAllScheduledNotificationsAsync();
-  } catch {
-    return [];
-  }
+  if (shouldSkipNotifications) return;
+  await Notifications.cancelAllScheduledNotificationsAsync();
 }

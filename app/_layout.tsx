@@ -20,10 +20,8 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
-    if (session) {
-      resyncAlarms().catch(console.error);
-    }
-  }, [session]);
+    if (session) resyncAlarms().catch(console.error);
+  }, [session?.user.id]);
 
   useEffect(() => {
     if (session === undefined) return;
