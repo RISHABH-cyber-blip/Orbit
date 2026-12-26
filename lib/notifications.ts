@@ -114,3 +114,8 @@ export async function cancelAllAlarms() {
   if (shouldSkipNotifications) return;
   await Notifications.cancelAllScheduledNotificationsAsync();
 }
+
+export async function getScheduledAlarms(): Promise<any[]> {
+  if (shouldSkipNotifications) return [];
+  return Notifications.getAllScheduledNotificationsAsync();
+}

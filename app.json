@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Orbit",
-    "slug": "orbit",
+    "slug": "orbit-native",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -32,7 +32,8 @@
           "icon": "./assets/icon.png",
           "color": "#F2A65A"
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "extra": {
       "supabaseUrl": "https://aupiypcysntpzoybbkkf.supabase.co",
