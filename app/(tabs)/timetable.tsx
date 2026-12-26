@@ -4,6 +4,9 @@ import * as ImagePicker from "expo-image-picker";
 import { supabase } from "@/lib/supabaseClient";
 import { scheduleClassAlarm, cancelAlarm } from "@/lib/notifications";
 import type { TimetableEvent } from "@/lib/types";
+import TimeField from "@/components/TimeField";
+import { format12h, toMinutes } from "@/lib/time";
+import { useRef } from "react";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const PALETTE = ["#F2A65A", "#6FCF97", "#7FB3F2", "#E8735A", "#C792EA", "#5AD1C6"];
@@ -75,22 +78,49 @@ export default function Timetable() {
     }
   }
 
+  const saving = useRef(false); // blocks double taps
+
   async function addManual() {
-    if (!subject.trim()) return;
-    const { data: { user } } = await supabase.auth.getUser();
-    const notifId = await scheduleClassAlarm(dayIdx, startTime, subject.trim());
-    await supabase.from("timetable_events").insert({
-      user_id: user!.id,
-      day_of_week: dayIdx,
-      start_time: startTime,
-      end_time: endTime,
-      subject: subject.trim(),
-      color: PALETTE[events.length % PALETTE.length],
-      alarm_enabled: true,
-      notif_id: notifId,
-    });
-    setSubject("");
-    load();
+    if (saving.current) return;
+    const name = subject.trim();
+    if (!name) return Alert.alert("Missing subject", "Enter the class name.");
+
+    const start = toMinutes(startTime);
+    const end = toMinutes(endTime);
+    if (end <= start) return Alert.alert("Check the time", "End must be after start. Check AM/PM.");
+
+    const clash = events.find((e) =>
+      e.day_of_week === dayIdx && start < toMinutes(e.end_time) && end > toMinutes(e.start_time)
+    );
+    if (clash) {
+      return Alert.alert("Time clash", `${clash.subject} is ${format12h(clash.start_time)} to ${format12h(clash.end_time)}.`);
+    }
+
+    saving.current = true;
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Please log in again.");
+
+      // Save first, so a failed save never leaves a stray alarm
+      const { data: row, error } = await supabase.from("timetable_events").insert({
+        user_id: user.id, day_of_week: dayIdx, start_time: startTime, end_time: endTime,
+        subject: name, color: PALETTE[events.length % PALETTE.length], alarm_enabled: true,
+      }).select().single();
+      if (error) throw error;
+
+      setSubject("");
+      try {
+        const notifId = await scheduleClassAlarm(dayIdx, startTime, name);
+        await supabase.from("timetable_events").update({ notif_id: notifId }).eq("id", row.id);
+      } catch {
+        Alert.alert("Class saved", "But the reminder could not be set.");
+      }
+      await load();
+    } catch (err: any) {
+      Alert.alert("Could not save", err.message);
+    } finally {
+      saving.current = false;
+    }
   }
 
   async function toggleAlarm(ev: TimetableEvent) {
@@ -140,20 +170,8 @@ export default function Timetable() {
           ))}
         </View>
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <TextInput
-            value={startTime}
-            onChangeText={setStartTime}
-            placeholder="09:00"
-            placeholderTextColor="#8B8FA3"
-            style={[styles.input, { flex: 1 }]}
-          />
-          <TextInput
-            value={endTime}
-            onChangeText={setEndTime}
-            placeholder="09:55"
-            placeholderTextColor="#8B8FA3"
-            style={[styles.input, { flex: 1 }]}
-          />
+          <TimeField label="Starts" value={startTime} onChange={setStartTime} />
+          <TimeField label="Ends" value={endTime} onChange={setEndTime} />
         </View>
         <TextInput
           value={subject}
@@ -172,7 +190,7 @@ export default function Timetable() {
           <Text style={styles.dayHeader}>{d.name}</Text>
           {d.events.map((ev) => (
             <View key={ev.id} style={[styles.classRow, { borderLeftColor: ev.color }]}>
-              <Text style={styles.classTime}>{ev.start_time}–{ev.end_time}</Text>
+              <Text style={styles.classTime}>{format12h(ev.start_time)} – {format12h(ev.end_time)}</Text>
               <Text style={styles.classSubject}>{ev.subject}</Text>
               <Switch
                 value={ev.alarm_enabled}
