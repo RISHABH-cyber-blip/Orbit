@@ -36,7 +36,6 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "react-native-notify-kit",
       "expo-status-bar",
       "react-native-alarm-scheduler"
     ],
