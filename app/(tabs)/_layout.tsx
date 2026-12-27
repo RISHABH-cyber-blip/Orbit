@@ -1,5 +1,5 @@
-import { Tabs } from "expo-router";
-import { Text } from "react-native";
+import { Tabs, router } from "expo-router";
+import { Text, TouchableOpacity } from "react-native";
 
 function TabIcon({ emoji }: { emoji: string }) {
   return <Text style={{ fontSize: 18 }}>{emoji}</Text>;
@@ -15,6 +15,11 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: "#1E2230", borderTopColor: "#2A2F42" },
         tabBarActiveTintColor: "#F2A65A",
         tabBarInactiveTintColor: "#8B8FA3",
+        headerRight: () => (
+          <TouchableOpacity onPress={() => router.push("/profile" as any)} style={{ paddingHorizontal: 16 }}>
+            <Text style={{ fontSize: 22 }}>👤</Text>
+          </TouchableOpacity>
+        ),
       }}
     >
       <Tabs.Screen

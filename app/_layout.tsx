@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Stack, useRouter, useSegments } from "expo-router";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabaseClient";
@@ -20,17 +21,19 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
-    if (session) resyncAlarms().catch(console.error);
+    const id = session?.user.id;
+    if (!id) return;
+    (async () => {
+      if ((await AsyncStorage.getItem("alarmsFor")) === id) return;
+      await resyncAlarms();
+      await AsyncStorage.setItem("alarmsFor", id);
+    })().catch(console.error);
   }, [session?.user.id]);
 
   useEffect(() => {
     if (session === undefined) return;
-    const inTabsGroup = segments[0] === "(tabs)";
-    if (!session && inTabsGroup) {
-      router.replace("/login");
-    } else if (session && !inTabsGroup) {
-      router.replace("/(tabs)/dashboard");
-    }
+    if (!session && segments[0] !== "login") router.replace("/login");
+    else if (session && segments[0] === "login") router.replace("/(tabs)/dashboard");
   }, [session, segments]);
 
   if (session === undefined) {
@@ -44,6 +47,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="login" />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="profile" options={{ headerShown: true, title: "Profile", headerStyle: { backgroundColor: "#14171F" }, headerTintColor: "#EDEBE3" }} />
       </Stack>
     </>
   );
