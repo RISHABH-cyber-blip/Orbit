@@ -37,7 +37,8 @@
       ],
       "@react-native-community/datetimepicker",
       "react-native-notify-kit",
-      "expo-status-bar"
+      "expo-status-bar",
+      "react-native-alarm-scheduler"
     ],
     "extra": {
       "supabaseUrl": "https://aupiypcysntpzoybbkkf.supabase.co",
