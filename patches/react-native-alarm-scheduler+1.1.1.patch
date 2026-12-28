@@ -1,0 +1,87 @@
+diff --git a/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerNotifications.kt b/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerNotifications.kt
+index 1c86fe5..44a3c64 100644
+--- a/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerNotifications.kt
++++ b/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerNotifications.kt
+@@ -76,6 +76,9 @@ internal object AlarmSchedulerNotifications {
+       builder.setSound(fallbackSoundUri(context, options))
+     }
+ 
++    builder.addAction(
++      action("Snooze 10 min", servicePendingIntent(context, AlarmSchedulerRingService.ACTION_SNOOZE, alarmId, "snooze"))
++    )
+     builder.addAction(
+       action(options.secondaryButtonTitle, servicePendingIntent(context, AlarmSchedulerRingService.ACTION_OPEN, alarmId, "open"))
+     )
+diff --git a/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerRingActivity.kt b/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerRingActivity.kt
+index bf77331..1b8913d 100644
+--- a/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerRingActivity.kt
++++ b/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerRingActivity.kt
+@@ -131,6 +131,13 @@ class AlarmSchedulerRingActivity : Activity() {
+       }
+     )
+ 
++    root.addView(
++      secondaryButton("Snooze 10 min") { snooze() },
++      LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)).apply {
++        topMargin = dp(12)
++      }
++    )
++
+     if (resolved?.alertActionMode != ALERT_ACTION_MODE_OPEN_APP_ONLY) {
+       root.addView(
+         secondaryButton(resolved?.stopButtonTitle ?: "Stop") { stopAlarm() },
+@@ -180,6 +187,17 @@ class AlarmSchedulerRingActivity : Activity() {
+     finish()
+   }
+ 
++  private fun snooze() {
++    val id = alarmId ?: return
++    startService(
++      Intent(this, AlarmSchedulerRingService::class.java).apply {
++        action = AlarmSchedulerRingService.ACTION_SNOOZE
++        putExtra(AlarmSchedulerRingService.EXTRA_ALARM_ID, id)
++      }
++    )
++    finish()
++  }
++
+   private fun stopAlarm() {
+     val id = alarmId ?: return
+     startService(
+diff --git a/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerRingService.kt b/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerRingService.kt
+index cd98fb4..f29deb1 100644
+--- a/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerRingService.kt
++++ b/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerRingService.kt
+@@ -63,6 +63,7 @@ class AlarmSchedulerRingService : Service() {
+       ACTION_COMPLETE -> handleComplete(intent.getStringExtra(EXTRA_ALARM_ID))
+       ACTION_STOP -> handleUserStop(intent.getStringExtra(EXTRA_ALARM_ID))
+       ACTION_OPEN -> handleOpen(intent.getStringExtra(EXTRA_ALARM_ID))
++      ACTION_SNOOZE -> handleSnooze(intent.getStringExtra(EXTRA_ALARM_ID))
+       ACTION_HOLD -> handleHold(intent.getStringExtra(EXTRA_ALARM_ID))
+       ACTION_RELEASE -> handleRelease(intent.getStringExtra(EXTRA_ALARM_ID))
+       // A null intent means the system restarted a sticky service after killing the process
+@@ -201,6 +202,16 @@ class AlarmSchedulerRingService : Service() {
+     stopRinging()
+   }
+ 
++  private fun handleSnooze(id: String?) {
++    val currentId = id ?: alarmId ?: return stopRinging()
++    // ignore an old button from another alarm
++    if (alarmId != null && currentId != alarmId) return
++    // one extra ring after 600 seconds; the weekly alarm is not touched
++    val result = AlarmSchedulerScheduler.scheduleBackup(this, currentId, 600.0)
++    // if it could not be set, keep ringing so you don't miss it
++    if (result["scheduled"] == true) stopRinging()
++  }
++
+   /** The user chose "open the app" — keep ringing until the app reports completion. */
+   private fun handleOpen(id: String?) {
+     val currentId = id ?: alarmId ?: return
+@@ -590,6 +601,7 @@ class AlarmSchedulerRingService : Service() {
+     const val ACTION_START = "expo.modules.alarm.RING_START"
+     const val ACTION_STOP = "expo.modules.alarm.RING_STOP"
+     const val ACTION_OPEN = "expo.modules.alarm.RING_OPEN"
++    const val ACTION_SNOOZE = "expo.modules.alarm.RING_SNOOZE"
+     const val ACTION_COMPLETE = "expo.modules.alarm.RING_COMPLETE"
+     const val ACTION_HOLD = "expo.modules.alarm.RING_HOLD"
+     const val ACTION_RELEASE = "expo.modules.alarm.RING_RELEASE"
