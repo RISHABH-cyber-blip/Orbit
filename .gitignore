@@ -8,3 +8,4 @@ yarn-error.log*
 android/
 ios/
 .expo/
+supabase/.temp/
