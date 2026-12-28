@@ -4,6 +4,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 // @ts-ignore
 import { GoogleGenerativeAI } from "npm:@google/generative-ai@0.21.0";
+// @ts-ignore
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,6 +15,12 @@ const corsHeaders = {
 // @ts-ignore
 Deno.serve(async (req: any) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+
+  // @ts-ignore
+  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!);
+  const token = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
+  const { data: { user } } = await supabase.auth.getUser(token);
+  if (!user) return new Response("Unauthorized", { status: 401, headers: corsHeaders });
 
   try {
     const { imageBase64, mediaType } = await req.json();
