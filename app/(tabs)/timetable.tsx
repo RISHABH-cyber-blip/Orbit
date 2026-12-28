@@ -8,6 +8,8 @@ import TimeField from "@/components/TimeField";
 import { format12h, toMinutes } from "@/lib/time";
 import { useRef } from "react";
 
+import { validateTimetable } from "@/lib/validateTimetable";
+
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const PALETTE = ["#F2A65A", "#6FCF97", "#7FB3F2", "#E8735A", "#C792EA", "#5AD1C6"];
 

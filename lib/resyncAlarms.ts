@@ -3,10 +3,18 @@ import { scheduleClassAlarm, scheduleTaskAlarm, cancelAllAlarms } from "./notifi
 import { todayStr } from "./scheduling";
 
 export async function resyncAlarms() {
+  // Read first. If offline, stop here and keep the old alarms.
+  const { data: classes, error: e1 } = await supabase
+    .from("timetable_events").select("*").eq("alarm_enabled", true);
+  if (e1) throw e1;
+  const { data: tasks, error: e2 } = await supabase
+    .from("tasks").select("*")
+    .eq("alarm_enabled", true).eq("status", "pending")
+    .gte("task_date", todayStr()).not("start_time", "is", null);
+  if (e2) throw e2;
+
   await cancelAllAlarms();
 
-  const { data: classes } = await supabase
-    .from("timetable_events").select("*").eq("alarm_enabled", true);
   for (const c of classes ?? []) {
     try {
       const id = await scheduleClassAlarm(c.day_of_week, c.start_time, c.subject);
@@ -15,11 +23,6 @@ export async function resyncAlarms() {
       console.error("Class alarm failed:", c.subject, e);
     }
   }
-
-  const { data: tasks } = await supabase
-    .from("tasks").select("*")
-    .eq("alarm_enabled", true).eq("status", "pending")
-    .gte("task_date", todayStr()).not("start_time", "is", null);
   for (const t of tasks ?? []) {
     try {
       const id = await scheduleTaskAlarm(t.task_date, t.start_time, t.title);
