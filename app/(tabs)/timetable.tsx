@@ -57,22 +57,30 @@ export default function Timetable() {
       if (fnData?.error) throw new Error(fnData.error);
 
       const { data: { user } } = await supabase.auth.getUser();
-      for (let i = 0; i < fnData.events.length; i++) {
-        const ev = fnData.events[i];
-        const notifId = await scheduleClassAlarm(ev.day_of_week, ev.start_time, ev.subject);
-        await supabase.from("timetable_events").insert({
-          user_id: user!.id,
-          day_of_week: ev.day_of_week,
-          start_time: ev.start_time,
-          end_time: ev.end_time,
-          subject: ev.subject,
-          color: PALETTE[i % PALETTE.length],
-          alarm_enabled: true,
-          notif_id: notifId,
-        });
+      if (!user) throw new Error("Please log in again.");
+
+      const { valid, skipped } = validateTimetable(fnData?.events, events);
+      if (!valid.length) throw new Error("No new classes found in this photo.");
+
+      // Save first, then set alarms
+      const { data: rows, error } = await supabase.from("timetable_events").insert(
+        valid.map((ev, i) => ({
+          ...ev, user_id: user.id, color: PALETTE[i % PALETTE.length], alarm_enabled: true,
+        }))
+      ).select();
+      if (error) throw error;
+
+      let failed = 0;
+      for (const row of rows) {
+        try {
+          const notifId = await scheduleClassAlarm(row.day_of_week, row.start_time, row.subject);
+          await supabase.from("timetable_events").update({ notif_id: notifId }).eq("id", row.id);
+        } catch {
+          failed++;
+        }
       }
       await load();
-      Alert.alert("Done", "Timetable loaded and weekly alarms scheduled.");
+      Alert.alert("Done", `${rows.length} added, ${skipped} skipped, ${failed} without alarm. Please check the times.`);
     } catch (err: any) {
       Alert.alert("Couldn't read that timetable", err.message || "Try a clearer photo.");
     } finally {
