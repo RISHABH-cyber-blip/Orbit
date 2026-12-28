@@ -1,3 +1,17 @@
+diff --git a/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerModule.kt b/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerModule.kt
+index 4be2670..4840feb 100644
+--- a/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerModule.kt
++++ b/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerModule.kt
+@@ -444,7 +444,8 @@ class AlarmSchedulerModule : Module() {
+       "canScheduleExactAlarms" to canSchedule,
+       "canOpenSettings" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S),
+       "canUseFullScreenIntent" to canUseFullScreenIntent(),
+-      "canPostNotifications" to AlarmSchedulerRingService.canPostNotifications(requireContext())
++      "canPostNotifications" to AlarmSchedulerRingService.canPostNotifications(requireContext()),
++      "canDrawOverlays" to Settings.canDrawOverlays(requireContext())
+     )
+   }
+ }
 diff --git a/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerNotifications.kt b/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerNotifications.kt
 index 1c86fe5..44a3c64 100644
 --- a/node_modules/react-native-alarm-scheduler/android/src/main/java/expo/modules/alarm/AlarmSchedulerNotifications.kt

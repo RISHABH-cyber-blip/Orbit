@@ -5,7 +5,7 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabaseClient";
 import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
-import { requestNotificationPermission } from "@/lib/notifications";
+import { allPermissionsGranted } from "@/lib/permissions";
 import { resyncAlarms } from "@/lib/resyncAlarms";
 
 export default function RootLayout() {
@@ -16,7 +16,6 @@ export default function RootLayout() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    requestNotificationPermission();
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -36,6 +35,13 @@ export default function RootLayout() {
     else if (session && segments[0] === "login") router.replace("/(tabs)/dashboard");
   }, [session, segments]);
 
+  useEffect(() => {
+    if (!session || segments[0] === "login" || segments[0] === "setup") return;
+    allPermissionsGranted()
+      .then((ok) => { if (!ok) router.replace("/setup"); })
+      .catch(console.error);
+  }, [session, segments]);
+
   if (session === undefined) {
     return <View style={{ flex: 1, backgroundColor: "#14171F" }} />;
   }
@@ -47,6 +53,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="login" />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="setup" />
         <Stack.Screen name="profile" options={{ headerShown: true, title: "Profile", headerStyle: { backgroundColor: "#14171F" }, headerTintColor: "#EDEBE3" }} />
       </Stack>
     </>
