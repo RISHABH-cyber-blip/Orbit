@@ -1,10 +1,23 @@
 import AlarmScheduler from "react-native-alarm-scheduler";
 import { getAlarmSound } from "./alarmSound";
+import { Alert, Linking, PermissionsAndroid, Platform } from "react-native";
 
 export async function requestNotificationPermission(): Promise<boolean> {
+  // Android 13+ must ask, or no notification and no alarm screen
+  if (Platform.OS === "android" && Number(Platform.Version) >= 33) {
+    const res = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    if (res !== PermissionsAndroid.RESULTS.GRANTED) {
+      Alert.alert("Notifications are off", "Without them you cannot see or stop the alarm.", [
+        { text: "Cancel" },
+        { text: "Open settings", onPress: () => Linking.openSettings() },
+      ]);
+      return false;
+    }
+  }
   const p = await AlarmScheduler.requestPermissionsAsync();
-  if (!p.canScheduleExactAlarms) await AlarmScheduler.openAlarmSettingsAsync();
-  return p.canScheduleExactAlarms;
+  if (!p.canScheduleExactAlarms) return false; // settings page is already open
+  if (!p.canUseFullScreenIntent) await AlarmScheduler.openFullScreenIntentSettingsAsync();
+  return true;
 }
 
 export async function scheduleClassAlarm(dayOfWeek: number, startTime: string, subject: string): Promise<string> {

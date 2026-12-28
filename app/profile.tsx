@@ -77,6 +77,14 @@ export default function Profile() {
             <Text style={styles.muted}>Alarm sound: {sound.name}</Text>
             <Btn text="Choose my music" onPress={pickMusic} />
             <Btn text="Choose phone ringtone" onPress={pickRingtone} />
+            <Btn
+                text="Allow alarm screen over other apps"
+                onPress={async () => {
+                    await IntentLauncher.startActivityAsync("android.settings.action.MANAGE_OVERLAY_PERMISSION", {
+                        data: "package:com.orbit.student",
+                    });
+                }}
+            />
             <Btn text="Log out" onPress={logOut} />
         </View>
     );
