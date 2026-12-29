@@ -36,6 +36,9 @@ export interface Task {
   created_at: string;
   alarm_enabled: boolean;
   notif_id: string | null;
+  duration_minutes: number | null;
+  parts: { start: string; end: string }[] | null; // only for a split task
+  skip_count: number;
 }
 
 export interface ScheduleBlock {
