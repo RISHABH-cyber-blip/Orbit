@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Switch, Alert } from "react-native";
 import { supabase } from "@/lib/supabaseClient";
 import { findFreeSlot, findSlotSmart, addDays, dayOfWeekFromDate, diffMinutes, todayStr } from "@/lib/scheduling";
@@ -22,6 +23,8 @@ export default function Tasks() {
   useEffect(() => {
     init();
   }, []);
+
+  useFocusEffect(useCallback(() => { loadAll(); }, []));
 
   async function debugCheckAlarms() {
     const scheduled = await getScheduledAlarms();

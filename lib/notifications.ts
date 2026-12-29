@@ -1,6 +1,7 @@
 import AlarmScheduler from "react-native-alarm-scheduler";
 import { getAlarmSound } from "./alarmSound";
 import { Alert, Linking, PermissionsAndroid, Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export async function requestNotificationPermission(): Promise<boolean> {
   // Android 13+ must ask, or no notification and no alarm screen
@@ -20,7 +21,19 @@ export async function requestNotificationPermission(): Promise<boolean> {
   return true;
 }
 
-export async function scheduleClassAlarm(dayOfWeek: number, startTime: string, subject: string): Promise<string> {
+const PAUSED = "alarmsPaused";
+
+export async function areAlarmsPaused() {
+  return (await AsyncStorage.getItem(PAUSED)) === "yes";
+}
+
+export async function setAlarmsPaused(paused: boolean) {
+  if (paused) await AsyncStorage.setItem(PAUSED, "yes");
+  else await AsyncStorage.removeItem(PAUSED);
+}
+
+export async function scheduleClassAlarm(dayOfWeek: number, startTime: string, subject: string): Promise<string | null> {
+  if (await areAlarmsPaused()) return null;
   const [hour, minute] = startTime.split(":").map(Number);
   const { uri } = await getAlarmSound();
   const alarm = await AlarmScheduler.scheduleAlarmAsync({
@@ -31,6 +44,7 @@ export async function scheduleClassAlarm(dayOfWeek: number, startTime: string, s
 }
 
 export async function scheduleTaskAlarm(taskDate: string, startTime: string, title: string): Promise<string | null> {
+  if (await areAlarmsPaused()) return null;
   const [y, mo, d] = taskDate.split("-").map(Number);
   const [hour, minute] = startTime.split(":").map(Number);
   const timestamp = new Date(y, mo - 1, d, hour, minute).getTime();

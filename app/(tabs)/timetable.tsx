@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Switch } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { supabase } from "@/lib/supabaseClient";
@@ -21,9 +22,7 @@ export default function Timetable() {
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("09:55");
 
-  useEffect(() => {
-    load();
-  }, []);
+  useFocusEffect(useCallback(() => { load(); }, []));
 
   async function load() {
     const { data } = await supabase

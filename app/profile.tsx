@@ -5,7 +5,7 @@ import * as IntentLauncher from "expo-intent-launcher";
 import { File, Paths } from "expo-file-system";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/lib/supabaseClient";
-import { cancelAllAlarms } from "@/lib/notifications";
+import { cancelAllAlarms, areAlarmsPaused, setAlarmsPaused } from "@/lib/notifications";
 import { resyncAlarms } from "@/lib/resyncAlarms";
 import { AlarmSound, getAlarmSound, saveAlarmSound } from "@/lib/alarmSound";
 
@@ -13,6 +13,7 @@ export default function Profile() {
     const [email, setEmail] = useState("");
     const [sound, setSound] = useState<AlarmSound>({ name: "Default alarm sound" });
     const [busy, setBusy] = useState(false);
+    const [paused, setPaused] = useState(false);
 
     useEffect(() => {
         supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? ""));
@@ -59,9 +60,55 @@ export default function Profile() {
         await use({ uri, name: "Phone ringtone" });
     }
 
+    // Turn off / on: classes and their switches stay as they are
+    async function togglePause() {
+        const next = !paused;
+        await setAlarmsPaused(next);
+        try {
+            if (next) await cancelAllAlarms();
+            else await resyncAlarms();
+        } catch (e) {
+            await setAlarmsPaused(paused);
+            throw e;
+        }
+        setPaused(next);
+        Alert.alert("Done", next ? "All alarms are off." : "All alarms are on again.");
+    }
+
+    // Deletes all classes and removes every alarm
+    async function clearAll() {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Please log in again.");
+
+        const { error: e1 } = await supabase.from("timetable_events")
+            .delete().eq("user_id", user.id);
+        if (e1) throw e1;
+
+        const { error: e2 } = await supabase.from("tasks")
+            .update({ alarm_enabled: false, notif_id: null }).eq("user_id", user.id);
+        if (e2) throw e2;
+
+        await cancelAllAlarms();
+        await setAlarmsPaused(false);
+        setPaused(false);
+        Alert.alert("Done", "All classes and alarms are deleted.");
+    }
+
+    function confirmClear() {
+        Alert.alert(
+            "Delete all classes and alarms?",
+            "This is permanent. You cannot get them back.",
+            [
+                { text: "Cancel", style: "cancel" },
+                { text: "Delete all", style: "destructive", onPress: () => run(clearAll) },
+            ]
+        );
+    }
+
     async function logOut() {
         await cancelAllAlarms();
         await AsyncStorage.removeItem("alarmsFor");
+        await setAlarmsPaused(false);
         await supabase.auth.signOut();
     }
 
@@ -85,6 +132,8 @@ export default function Profile() {
                     });
                 }}
             />
+            <Btn text={paused ? "Turn on all alarms" : "Turn off all alarms"} onPress={togglePause} />
+            <Btn text="Clear all alarms" onPress={async () => confirmClear()} />
             <Btn text="Log out" onPress={logOut} />
         </View>
     );
