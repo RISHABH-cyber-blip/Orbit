@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Switch, Alert } from "react-native";
 import { supabase } from "@/lib/supabaseClient";
-import { findFreeSlot, addDays, dayOfWeekFromDate, diffMinutes, todayStr, startFrom } from "@/lib/scheduling";
-import { scheduleTaskAlarm, scheduleTaskAlarms, cancelAlarm, getScheduledAlarms } from "@/lib/notifications";
-import { resyncAlarms } from "@/lib/resyncAlarms";
-import { addTaskFlow } from "@/components/addTaskFlow";
-import type { Task, Profile, TimetableEvent } from "@/lib/types";
+import { todayStr } from "@/lib/scheduling";
+import { scheduleTaskAlarms, cancelAlarm, getScheduledAlarms } from "@/lib/notifications";
+import { minutesOf } from "@/lib/planning/dayBlocks";
+import { tomorrowStr } from "@/lib/planning/addTask";
+import { countSkip, dropTask, markDone, removeTask, shiftTask } from "@/lib/planning/taskActions";
+import { addTaskFlow, ask } from "@/components/addTaskFlow";
+import type { Task } from "@/lib/types";
 
 type Tab = "today" | "pending" | "later";
 
@@ -16,16 +18,12 @@ export default function Tasks() {
   const [pendingTasks, setPendingTasks] = useState<Task[]>([]);
   const [laterTasks, setLaterTasks] = useState<Task[]>([]);
   const [newTitle, setNewTitle] = useState("");
-  const [profile, setProfile] = useState<Pick<Profile, "wake_time" | "sleep_time">>({
-    wake_time: "07:00",
-    sleep_time: "23:00",
-  });
-  const [userId, setUserId] = useState<string | null>(null);
   const [newMinutes, setNewMinutes] = useState("");
+  const [userId, setUserId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    init();
+    supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? null));
   }, []);
 
   useFocusEffect(useCallback(() => { loadAll(); }, []));
@@ -38,197 +36,91 @@ export default function Tasks() {
     );
   }
 
-  async function init() {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    setUserId(user.id);
-    const { data: prof } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
-    const p = (prof as Profile) || profile;
-    if (prof) setProfile(prof as Profile);
-    await rolloverOverdue(p);
-    await loadAll();
-  }
-
   async function loadAll() {
-    const { data: today } = await supabase
-      .from("tasks")
-      .select("*")
-      .eq("task_date", todayStr())
-      .neq("status", "later")
-      .order("start_time");
-    const { data: pending } = await supabase
-      .from("tasks")
-      .select("*")
-      .eq("status", "pending")
-      .lt("task_date", todayStr())
-      .order("task_date");
-    const { data: later } = await supabase
-      .from("tasks")
-      .select("*")
-      .eq("status", "later")
-      .order("original_date", { ascending: false });
-
-    setTodayTasks((today as Task[]) || []);
-    setPendingTasks((pending as Task[]) || []);
-    setLaterTasks((later as Task[]) || []);
+    const tasks = () => supabase.from("tasks").select("*");
+    const [today, pending, later] = await Promise.all([
+      tasks().eq("task_date", todayStr()).neq("status", "later").order("start_time"),
+      tasks().eq("status", "pending").lt("task_date", todayStr()).order("task_date"),
+      tasks().eq("status", "later").order("original_date", { ascending: false }),
+    ]);
+    setTodayTasks((today.data as Task[]) || []);
+    setPendingTasks((pending.data as Task[]) || []);
+    setLaterTasks((later.data as Task[]) || []);
   }
 
-  async function rolloverOverdue(prof: Pick<Profile, "wake_time" | "sleep_time">) {
-    const { data: overdue } = await supabase
-      .from("tasks")
-      .select("*")
-      .eq("status", "pending")
-      .lt("task_date", todayStr());
-    if (!overdue || !overdue.length) return;
-    const dow = dayOfWeekFromDate(todayStr());
-
-    const { data: classes } = await supabase.from("timetable_events").select("*").eq("day_of_week", dow);
-    const { data: existingToday } = await supabase.from("tasks").select("*").eq("task_date", todayStr());
-    let busy: { start_time: string | null; end_time: string | null }[] = [
-      ...((classes as TimetableEvent[]) || []),
-      ...((existingToday as Task[]) || []),
-    ];
-
-    for (const t of overdue as Task[]) {
-      const dur = t.start_time && t.end_time ? diffMinutes(t.start_time, t.end_time) : 30;
-      const slot = findFreeSlot(busy, dur, startFrom(prof.wake_time), prof.sleep_time);
-      if (slot) {
-        await cancelAlarm(t.notif_id);
-        const notifId = t.alarm_enabled ? await scheduleTaskAlarm(todayStr(), slot.start, t.title) : null;
-        await supabase
-          .from("tasks")
-          .update({ parts: null, task_date: todayStr(), start_time: slot.start, end_time: slot.end, notif_id: notifId })
-          .eq("id", t.id);
-        busy.push({ start_time: slot.start, end_time: slot.end });
-      }
+  // one action at a time, errors are shown, the list is reloaded
+  async function run(action: () => Promise<unknown>) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await action();
+    } catch (err: any) {
+      Alert.alert("That did not work", err?.message || String(err));
+    } finally {
+      setBusy(false);
+      await loadAll();
     }
   }
 
-  async function addTask() {
-    if (!newTitle.trim() || !userId || busy) return;
+  function addTask() {
+    if (!newTitle.trim() || !userId) return;
     const typed = newMinutes.trim() ? Number(newMinutes) : undefined;
     if (typed !== undefined && (!Number.isInteger(typed) || typed < 1 || typed > 1440)) {
       Alert.alert("Check the minutes", "Type a whole number, or leave it empty.");
       return;
     }
-    setBusy(true); // stops a double tap from adding the task twice
-    try {
+    run(async () => {
       if (await addTaskFlow(userId, newTitle.trim(), typed)) {
         setNewTitle("");
         setNewMinutes("");
       }
-    } catch (err: any) {
-      Alert.alert("Could not add the task", err?.message || String(err));
-    } finally {
-      setBusy(false);
-      loadAll();
-    }
+    });
   }
 
-  // gives a shortened or postponed subject its time and alarm back
-  async function restoreAlarms() {
-    await resyncAlarms().catch(console.error);
-    loadAll();
+  function shift(t: Task) {
+    if (!userId) return;
+    run(async () => {
+      const start = await shiftTask(userId, t);
+      if (!start) Alert.alert("No free time left today", "Use Skip to move it to tomorrow, or Later.");
+    });
   }
 
-  async function markDone(t: Task) {
-    await cancelAlarm(t.notif_id);
-    await supabase.from("tasks").update({ status: "done" }).eq("id", t.id);
-    loadAll();
+  function skip(t: Task) {
+    if (!userId) return;
+    run(async () => {
+      if ((t.skip_count ?? 0) >= 3) {
+        const a = await ask("Skipped many times", `"${t.title}" was skipped ${t.skip_count} times.`,
+          [["Reject", "rejected"], ["Later", "later"], ["Skip again", "skip"]]);
+        if (a === null) return;
+        if (a !== "skip") return dropTask(t, a);
+      }
+      if (await addTaskFlow(userId, t.title, minutesOf(t), { task: t, date: tomorrowStr() })) await countSkip(t);
+    });
   }
 
-  async function rejectTask(t: Task) {
-    await cancelAlarm(t.notif_id);
-    await supabase.from("tasks").update({ status: "rejected" }).eq("id", t.id);
-    await restoreAlarms();
+  // "Retry today" and "Restore": place the task again today
+  function retry(t: Task) {
+    if (!userId) return;
+    run(() => addTaskFlow(userId, t.title, minutesOf(t), { task: t, date: todayStr() }));
   }
 
-  async function deleteTask(t: Task) {
-    await cancelAlarm(t.notif_id);
-    await supabase.from("tasks").delete().eq("id", t.id);
-    await restoreAlarms();
+  function confirmDelete(t: Task) {
+    Alert.alert("Delete this task?", t.title, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => run(() => removeTask(t)) },
+    ]);
   }
 
-  async function skipTask(task: Task) {
-    const tomorrow = addDays(todayStr(), 1);
-    const dow = dayOfWeekFromDate(tomorrow);
-    const { data: classes } = await supabase.from("timetable_events").select("*").eq("day_of_week", dow);
-    const { data: tomorrowTasks } = await supabase.from("tasks").select("*").eq("task_date", tomorrow);
-    const dur = task.start_time && task.end_time ? diffMinutes(task.start_time, task.end_time) : 30;
-    const slot = findFreeSlot(
-      [...((classes as TimetableEvent[]) || []), ...((tomorrowTasks as Task[]) || [])],
-      dur,
-      profile.wake_time,
-      profile.sleep_time
-    );
-    await cancelAlarm(task.notif_id);
-    const notifId = slot && task.alarm_enabled ? await scheduleTaskAlarm(tomorrow, slot.start, task.title) : null;
-    await supabase.from("tasks").update({
-      task_date: tomorrow,
-      parts: null,
-      start_time: slot?.start || null,
-      end_time: slot?.end || null,
-      status: "pending",
-      notif_id: notifId,
-    }).eq("id", task.id);
-    loadAll();
-  }
-
-  async function shiftTask(task: Task) {
-    const dow = dayOfWeekFromDate(todayStr());
-    const { data: classes } = await supabase.from("timetable_events").select("*").eq("day_of_week", dow);
-    const others = todayTasks.filter((t) => t.id !== task.id);
-    const dur = task.start_time && task.end_time ? diffMinutes(task.start_time, task.end_time) : 30;
-    const slot = findFreeSlot(
-      [...((classes as TimetableEvent[]) || []), ...others],
-      dur,
-      startFrom(profile.wake_time),
-      profile.sleep_time
-    );
-    if (slot) {
-      await cancelAlarm(task.notif_id);
-      const notifId = task.alarm_enabled ? await scheduleTaskAlarm(todayStr(), slot.start, task.title) : null;
-      await supabase.from("tasks").update({
-        start_time: slot.start,
-        end_time: slot.end,
-        parts: null,
-        notif_id: notifId,
-      }).eq("id", task.id);
-      loadAll();
-    }
-  }
-
-  async function sendLater(t: Task) {
-    await cancelAlarm(t.notif_id);
-    await supabase.from("tasks").update({ status: "later", notif_id: null }).eq("id", t.id);
-    await restoreAlarms();
-  }
-
-  async function restoreFromLater(task: Task) {
-    const dow = dayOfWeekFromDate(todayStr());
-    const { data: classes } = await supabase.from("timetable_events").select("*").eq("day_of_week", dow);
-    const slot = findFreeSlot([...((classes as TimetableEvent[]) || []), ...todayTasks], 30, startFrom(profile.wake_time), profile.sleep_time);
-    const notifId = slot ? await scheduleTaskAlarm(todayStr(), slot.start, task.title) : null;
-    await supabase.from("tasks").update({
-      status: "pending",
-      task_date: todayStr(),
-      parts: null,
-      start_time: slot?.start || null,
-      end_time: slot?.end || null,
-      notif_id: notifId,
-    }).eq("id", task.id);
-    loadAll();
-  }
-
-  async function toggleAlarm(t: Task) {
-    if (t.alarm_enabled) {
+  function toggleAlarm(t: Task) {
+    run(async () => {
       await cancelAlarm(t.notif_id);
-      await supabase.from("tasks").update({ alarm_enabled: false, notif_id: null }).eq("id", t.id);
-    } else {
-      const notifId = t.start_time ? await scheduleTaskAlarms(t.task_date, t.parts ?? [{ start: t.start_time }], t.title) : null;
-      await supabase.from("tasks").update({ alarm_enabled: true, notif_id: notifId }).eq("id", t.id);
-    }
-    loadAll();
+      const on = !t.alarm_enabled;
+      const notifId = on && t.start_time
+        ? await scheduleTaskAlarms(t.task_date, t.parts ?? [{ start: t.start_time }], t.title)
+        : null;
+      const { error } = await supabase.from("tasks").update({ alarm_enabled: on, notif_id: notifId }).eq("id", t.id);
+      if (error) throw error;
+    });
   }
 
   const activeTodayTasks = todayTasks.filter((t) => t.status === "pending");
@@ -289,7 +181,7 @@ export default function Tasks() {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             {tab !== "later" && (
               <TouchableOpacity
-                onPress={() => markDone(t)}
+                onPress={() => run(() => markDone(t))}
                 style={[styles.checkbox, t.status === "done" && styles.checkboxDone]}
               >
                 {t.status === "done" && <Text style={{ color: "#14171F", fontSize: 11 }}>✓</Text>}
@@ -316,36 +208,36 @@ export default function Tasks() {
           <View style={styles.actionRow}>
             {tab === "today" && t.status === "pending" && (
               <>
-                <TouchableOpacity onPress={() => shiftTask(t)} style={styles.actionBtn}>
+                <TouchableOpacity onPress={() => shift(t)} style={styles.actionBtn}>
                   <Text style={styles.actionBtnText}>Shift</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => skipTask(t)} style={styles.actionBtn}>
+                <TouchableOpacity onPress={() => skip(t)} style={styles.actionBtn}>
                   <Text style={styles.actionBtnText}>Skip</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => sendLater(t)} style={styles.actionBtn}>
+                <TouchableOpacity onPress={() => run(() => dropTask(t, "later"))} style={styles.actionBtn}>
                   <Text style={styles.actionBtnText}>Later</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => rejectTask(t)} style={styles.actionBtn}>
+                <TouchableOpacity onPress={() => run(() => dropTask(t, "rejected"))} style={styles.actionBtn}>
                   <Text style={[styles.actionBtnText, { color: "#E8735A" }]}>Reject</Text>
                 </TouchableOpacity>
               </>
             )}
             {tab === "pending" && (
               <>
-                <TouchableOpacity onPress={() => skipTask(t)} style={styles.actionBtn}>
+                <TouchableOpacity onPress={() => retry(t)} style={styles.actionBtn}>
                   <Text style={styles.actionBtnText}>Retry today</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => sendLater(t)} style={styles.actionBtn}>
+                <TouchableOpacity onPress={() => run(() => dropTask(t, "later"))} style={styles.actionBtn}>
                   <Text style={styles.actionBtnText}>Later</Text>
                 </TouchableOpacity>
               </>
             )}
             {tab === "later" && (
-              <TouchableOpacity onPress={() => restoreFromLater(t)} style={styles.restoreBtn}>
+              <TouchableOpacity onPress={() => retry(t)} style={styles.restoreBtn}>
                 <Text style={styles.restoreBtnText}>Restore</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity onPress={() => deleteTask(t)}>
+            <TouchableOpacity onPress={() => confirmDelete(t)}>
               <Text style={styles.deleteX}>✕</Text>
             </TouchableOpacity>
           </View>
