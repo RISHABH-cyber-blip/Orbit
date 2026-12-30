@@ -105,3 +105,9 @@ export function addDays(dateStr: string, days: number): string {
 export function dayOfWeekFromDate(dateStr: string): number {
   return new Date(dateStr + "T00:00:00").getDay();
 }
+
+/** Earliest time a task may start TODAY: wake time, or 2 minutes from now if that is later. */
+export function startFrom(wakeTime: string, now = new Date()): string {
+  const soon = now.getHours() * 60 + now.getMinutes() + 2;
+  return minutesToTime(Math.min(1439, Math.max(timeToMinutes(wakeTime)!, soon)));
+}

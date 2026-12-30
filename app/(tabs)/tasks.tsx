@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Switch, Alert } from "react-native";
 import { supabase } from "@/lib/supabaseClient";
-import { findFreeSlot, addDays, dayOfWeekFromDate, diffMinutes, todayStr } from "@/lib/scheduling";
+import { findFreeSlot, addDays, dayOfWeekFromDate, diffMinutes, todayStr, startFrom } from "@/lib/scheduling";
 import { scheduleTaskAlarm, scheduleTaskAlarms, cancelAlarm, getScheduledAlarms } from "@/lib/notifications";
 import { resyncAlarms } from "@/lib/resyncAlarms";
 import { addTaskFlow } from "@/components/addTaskFlow";
@@ -91,7 +91,7 @@ export default function Tasks() {
 
     for (const t of overdue as Task[]) {
       const dur = t.start_time && t.end_time ? diffMinutes(t.start_time, t.end_time) : 30;
-      const slot = findFreeSlot(busy, dur, prof.wake_time, prof.sleep_time);
+      const slot = findFreeSlot(busy, dur, startFrom(prof.wake_time), prof.sleep_time);
       if (slot) {
         await cancelAlarm(t.notif_id);
         const notifId = t.alarm_enabled ? await scheduleTaskAlarm(todayStr(), slot.start, t.title) : null;
@@ -182,7 +182,7 @@ export default function Tasks() {
     const slot = findFreeSlot(
       [...((classes as TimetableEvent[]) || []), ...others],
       dur,
-      profile.wake_time,
+      startFrom(profile.wake_time),
       profile.sleep_time
     );
     if (slot) {
@@ -207,7 +207,7 @@ export default function Tasks() {
   async function restoreFromLater(task: Task) {
     const dow = dayOfWeekFromDate(todayStr());
     const { data: classes } = await supabase.from("timetable_events").select("*").eq("day_of_week", dow);
-    const slot = findFreeSlot([...((classes as TimetableEvent[]) || []), ...todayTasks], 30, profile.wake_time, profile.sleep_time);
+    const slot = findFreeSlot([...((classes as TimetableEvent[]) || []), ...todayTasks], 30, startFrom(profile.wake_time), profile.sleep_time);
     const notifId = slot ? await scheduleTaskAlarm(todayStr(), slot.start, task.title) : null;
     await supabase.from("tasks").update({
       status: "pending",
