@@ -32,13 +32,15 @@ export async function setAlarmsPaused(paused: boolean) {
   else await AsyncStorage.removeItem(PAUSED);
 }
 
-export async function scheduleClassAlarm(dayOfWeek: number, startTime: string, subject: string): Promise<string | null> {
+// firstRing: a later first ring (used to silence one day); it repeats weekly after that
+export async function scheduleClassAlarm(dayOfWeek: number, startTime: string, subject: string, firstRing?: number): Promise<string | null> {
   if (await areAlarmsPaused()) return null;
   const [hour, minute] = startTime.split(":").map(Number);
   const { uri } = await getAlarmSound();
   const alarm = await AlarmScheduler.scheduleAlarmAsync({
     hour, minute, title: subject, soundUri: uri,
     weekdays: [(dayOfWeek === 0 ? 7 : dayOfWeek) as any], // 1=Mon ... 7=Sun
+    ...(firstRing && { timestamp: firstRing }),
   });
   return alarm.id;
 }
@@ -54,9 +56,21 @@ export async function scheduleTaskAlarm(taskDate: string, startTime: string, tit
   return alarm.id;
 }
 
+// A split task has one alarm per part. Their ids are saved together, separated by commas.
+export async function scheduleTaskAlarms(taskDate: string, parts: { start: string }[], title: string): Promise<string | null> {
+  const ids: string[] = [];
+  for (const p of parts) {
+    const id = await scheduleTaskAlarm(taskDate, p.start, title);
+    if (id) ids.push(id);
+  }
+  return ids.join(",") || null;
+}
+
 export async function cancelAlarm(notifId: string | null) {
   if (!notifId) return;
-  try { await AlarmScheduler.cancelAlarmAsync(notifId); } catch { }
+  for (const id of notifId.split(",")) {
+    try { await AlarmScheduler.cancelAlarmAsync(id); } catch { }
+  }
 }
 
 export async function cancelAllAlarms() {

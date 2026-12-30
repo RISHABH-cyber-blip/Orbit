@@ -1,5 +1,6 @@
 import { supabase } from "./supabaseClient";
-import { scheduleClassAlarm, scheduleTaskAlarm, cancelAllAlarms } from "./notifications";
+import { scheduleClassAlarm, scheduleTaskAlarms, cancelAllAlarms } from "./notifications";
+import { ringAfterPostpone } from "./dayBlocks";
 import { todayStr } from "./scheduling";
 
 export async function resyncAlarms() {
@@ -12,12 +13,21 @@ export async function resyncAlarms() {
     .eq("alarm_enabled", true).eq("status", "pending")
     .gte("task_date", todayStr()).not("start_time", "is", null);
   if (e2) throw e2;
+  const { data: postponed, error: e3 } = await supabase
+    .from("day_changes").select("event_id, change_date")
+    .is("new_end", null).gte("change_date", todayStr()).order("change_date");
+  if (e3) throw e3;
 
   await cancelAllAlarms();
 
   for (const c of classes ?? []) {
     try {
-      const id = await scheduleClassAlarm(c.day_of_week, c.start_time, c.subject);
+      // stay silent on a postponed date, even after the app is opened again
+      const firstRing = (postponed ?? [])
+        .filter((p) => p.event_id === c.id)
+        .map((p) => ringAfterPostpone(p.change_date, c.start_time))
+        .find(Boolean);
+      const id = await scheduleClassAlarm(c.day_of_week, c.start_time, c.subject, firstRing);
       await supabase.from("timetable_events").update({ notif_id: id }).eq("id", c.id);
     } catch (e) {
       console.error("Class alarm failed:", c.subject, e);
@@ -25,7 +35,7 @@ export async function resyncAlarms() {
   }
   for (const t of tasks ?? []) {
     try {
-      const id = await scheduleTaskAlarm(t.task_date, t.start_time, t.title);
+      const id = await scheduleTaskAlarms(t.task_date, t.parts ?? [{ start: t.start_time }], t.title);
       await supabase.from("tasks").update({ notif_id: id }).eq("id", t.id);
     } catch (e) {
       console.error("Task alarm failed:", t.title, e);
