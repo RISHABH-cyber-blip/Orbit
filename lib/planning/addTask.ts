@@ -12,10 +12,11 @@ const DEFAULT_MINUTES = 30;
 
 export type Answers = { mustDoToday?: boolean; allowSleep?: boolean };
 
-export async function prepareTask(userId: string, title: string, date: string, typedMinutes?: number) {
+// `moving` is a task being placed again: its own slot and cuts are ignored
+export async function loadDay(userId: string, date: string, moving?: Task) {
     const [events, changes, tasks, profile] = await Promise.all([
         supabase.from("timetable_events").select("*").eq("day_of_week", dayOfWeekFromDate(date)),
-        supabase.from("day_changes").select("event_id, new_end").eq("change_date", date),
+        supabase.from("day_changes").select("event_id, new_end, task_id").eq("change_date", date),
         supabase.from("tasks").select("*").eq("task_date", date),
         supabase.from("profiles").select("wake_time, sleep_time").eq("id", userId).maybeSingle(),
     ]);
@@ -24,7 +25,17 @@ export async function prepareTask(userId: string, title: string, date: string, t
     if (failed) throw failed;
 
     const rows = (events.data ?? []) as TimetableEvent[];
-    const day = applyDayChanges(rows, changes.data ?? []);
+    return {
+        rows,
+        day: applyDayChanges(rows, (changes.data ?? []).filter((c) => c.task_id !== moving?.id)),
+        tasks: ((tasks.data ?? []) as Task[]).filter((t) => t.id !== moving?.id),
+        wake: (profile.data?.wake_time as string) ?? "07:00",
+        sleep: (profile.data?.sleep_time as string) ?? "23:00",
+    };
+}
+
+export async function prepareTask(userId: string, title: string, date: string, typedMinutes?: number, moving?: Task) {
+    const { rows, day, tasks, wake, sleep } = await loadDay(userId, date, moving);
 
     let advice: { minutes: number | null; sameSubjectId: string | null; blocks: BlockAdvice[] } | null = null;
     try {
@@ -40,13 +51,14 @@ export async function prepareTask(userId: string, title: string, date: string, t
         title,
         date,
         rows,
+        moving,
         minutes: typedMinutes ?? advice?.minutes ?? DEFAULT_MINUTES,
         aiWorked: advice !== null,
         sameSubjectId: advice?.sameSubjectId ?? undefined,
         // without advice every subject stays locked
-        blocks: buildBlocks(day, (tasks.data ?? []) as Task[], advice?.blocks),
-        wake: (profile.data?.wake_time as string) ?? "07:00",
-        sleep: (profile.data?.sleep_time as string) ?? "23:00",
+        blocks: buildBlocks(day, tasks, advice?.blocks),
+        wake,
+        sleep,
     };
 }
 
@@ -66,27 +78,31 @@ export function planFor(ctx: Prepared, answers: Answers, keep: string[]): Plan {
     });
 }
 
-export async function saveLater(userId: string, title: string, minutes: number) {
-    const { error } = await supabase.from("tasks").insert({
-        user_id: userId, title, status: "later", duration_minutes: minutes,
-        task_date: todayStr(), original_date: todayStr(), alarm_enabled: true,
-    });
+export async function saveLater(userId: string, title: string, minutes: number, moving?: Task) {
+    const values = { status: "later", duration_minutes: minutes, notif_id: null };
+    const { error } = moving
+        ? await supabase.from("tasks").update(values).eq("id", moving.id)
+        : await supabase.from("tasks").insert({
+            ...values, user_id: userId, title, task_date: todayStr(), original_date: todayStr(), alarm_enabled: true,
+        });
     if (error) throw error;
+    if (moving) await cancelAlarm(moving.notif_id);
 }
 
 export async function saveTask(userId: string, ctx: Prepared, plan: Extract<Plan, { parts: unknown }>) {
-    const { data: task, error } = await supabase.from("tasks").insert({
-        user_id: userId,
-        title: ctx.title,
+    const old = ctx.moving;
+    const values = {
         task_date: ctx.date,
-        original_date: ctx.date,
         start_time: plan.parts[0].start,
         end_time: plan.parts[0].end,
         parts: plan.parts.length > 1 ? plan.parts : null,
         duration_minutes: ctx.minutes,
         status: "pending",
-        alarm_enabled: true,
-    }).select("id").single();
+    };
+    const query = old
+        ? supabase.from("tasks").update(values).eq("id", old.id)
+        : supabase.from("tasks").insert({ ...values, user_id: userId, title: ctx.title, original_date: ctx.date, alarm_enabled: true });
+    const { data: task, error } = await query.select("id").single();
     if (error) throw error;
 
     if (plan.changes.length) {
@@ -94,7 +110,9 @@ export async function saveTask(userId: string, ctx: Prepared, plan: Extract<Plan
             plan.changes.map((c) => ({ change_date: ctx.date, event_id: c.id, task_id: task.id, new_end: c.newEnd })),
         );
         if (changeError) {
-            await supabase.from("tasks").delete().eq("id", task.id); // no half-saved task
+            // no half-saved task: remove a new one, park an old one
+            if (old) await supabase.from("tasks").update({ status: "later" }).eq("id", task.id);
+            else await supabase.from("tasks").delete().eq("id", task.id);
             throw changeError;
         }
     }
@@ -109,9 +127,11 @@ export async function saveTask(userId: string, ctx: Prepared, plan: Extract<Plan
             const id = await scheduleClassAlarm(event.day_of_week, event.start_time, event.subject, firstRing);
             await supabase.from("timetable_events").update({ notif_id: id }).eq("id", event.id);
         }
-        const notifId = await scheduleTaskAlarms(ctx.date, plan.parts, ctx.title);
+        const wanted = old?.alarm_enabled ?? true;
+        await cancelAlarm(old?.notif_id ?? null);
+        const notifId = wanted ? await scheduleTaskAlarms(ctx.date, plan.parts, ctx.title) : null;
         await supabase.from("tasks").update({ notif_id: notifId }).eq("id", task.id);
-        return { alarmSet: notifId !== null };
+        return { alarmSet: !wanted || notifId !== null };
     } catch (e) {
         console.error("Alarm failed", e);
         return { alarmSet: false };

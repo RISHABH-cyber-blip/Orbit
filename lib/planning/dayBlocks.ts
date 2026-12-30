@@ -39,3 +39,12 @@ export function ringAfterPostpone(date: string, start: string, now = Date.now())
     if (new Date(y, mo - 1, d, h, m).getTime() <= now) return undefined;
     return new Date(y, mo - 1, d + 7, h, m).getTime();
 }
+
+// How long a task takes, also for old tasks saved without a length.
+export function minutesOf(task: DayTask & { duration_minutes?: number | null }): number {
+    if (task.duration_minutes) return task.duration_minutes;
+    const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    const parts = task.parts ?? (task.start_time && task.end_time ? [{ start: task.start_time, end: task.end_time }] : []);
+    const total = parts.reduce((sum, p) => sum + ((mins(p.end) - mins(p.start) + 1440) % 1440), 0);
+    return total || 30;
+}

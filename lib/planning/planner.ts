@@ -212,3 +212,19 @@ function time(mins: number) {
     const h = Math.floor(mins / 60) % 24;
     return `${String(h).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
 }
+
+// Shift: the next free time on the same day, after the task's present slot and after now.
+export function findShift(input: { blocks: Block[]; minutes: number; now: string; taskEnd: string; wake: string; sleep: string }): Part | null {
+    // times just after midnight are later than the evening
+    const order = (t: string) => (t < "04:00" ? "1" : "0") + t.slice(0, 5);
+    const after = order(input.taskEnd) > order(input.now) ? input.taskEnd : input.now;
+    const plan = planTask({
+        blocks: input.blocks.map((b) => ({ ...b, locked: true })), // free time only
+        minutes: input.minutes,
+        now: after,
+        wake: input.wake,
+        sleep: input.sleep,
+        mustDoToday: false,
+    });
+    return plan.kind === "free" ? plan.parts[0] : null;
+}
