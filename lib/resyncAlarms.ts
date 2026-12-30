@@ -1,6 +1,6 @@
 import { supabase } from "./supabaseClient";
 import { scheduleClassAlarm, scheduleTaskAlarms, cancelAllAlarms } from "./notifications";
-import { ringAfterPostpone } from "./dayBlocks";
+import { ringAfterPostpone } from "./planning/dayBlocks";
 import { todayStr } from "./scheduling";
 
 export async function resyncAlarms() {

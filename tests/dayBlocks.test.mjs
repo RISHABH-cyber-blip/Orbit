@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildBlocks, ringAfterPostpone } from "../lib/dayBlocks.ts";
+import { buildBlocks, ringAfterPostpone } from "../lib/planning/dayBlocks.ts";
 
 const ev = (id, extra = {}) => ({ id, subject: id, start_time: "19:00:00", end_time: "20:00:00", ...extra });
 const task = (status, extra = {}) => ({ id: status, title: status, start_time: "21:00", end_time: "21:30", status, ...extra });

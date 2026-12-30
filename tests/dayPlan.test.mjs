@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyDayChanges } from "../lib/dayPlan.ts";
+import { applyDayChanges } from "../lib/planning/dayPlan.ts";
 
 const events = [{ id: "apt", end_time: "23:00:00" }, { id: "cloud", end_time: "20:00:00" }];
 const ch = (event_id, new_end) => ({ event_id, new_end });
