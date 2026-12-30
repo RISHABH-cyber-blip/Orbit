@@ -3,9 +3,10 @@ import { Alert } from "react-native";
 import { describePlan } from "@/lib/planning/describePlan";
 import { planFor, prepareTask, saveLater, saveTask, tomorrowStr, type Answers } from "@/lib/planning/addTask";
 import { todayStr } from "@/lib/scheduling";
+import type { Task } from "@/lib/types";
 
 // Android shows at most 3 buttons. Closing the box returns null.
-function ask<T extends string>(title: string, message: string, options: [string, T][]) {
+export function ask<T extends string>(title: string, message: string, options: [string, T][]) {
     return new Promise<T | null>((resolve) => {
         Alert.alert(title, message, options.map(([text, value]) => ({ text, onPress: () => resolve(value) })),
             { cancelable: true, onDismiss: () => resolve(null) });
@@ -13,18 +14,23 @@ function ask<T extends string>(title: string, message: string, options: [string,
 }
 
 // returns true when something was saved
-export async function addTaskFlow(userId: string, title: string, typedMinutes?: number): Promise<boolean> {
-    let ctx = await prepareTask(userId, title, todayStr(), typedMinutes);
+export async function addTaskFlow(
+    userId: string,
+    title: string,
+    typedMinutes?: number,
+    opts?: { task?: Task; date?: string },
+): Promise<boolean> {
+    let ctx = await prepareTask(userId, title, opts?.date ?? todayStr(), typedMinutes, opts?.task);
     let answers: Answers = {};
     let keep: string[] = [];
 
     const moveToTomorrow = async () => {
-        ctx = await prepareTask(userId, title, tomorrowStr(), ctx.minutes);
+        ctx = await prepareTask(userId, title, tomorrowStr(), ctx.minutes, opts?.task);
         answers = { mustDoToday: true }; // the user already chose that day
         keep = [];
     };
     const park = async () => {
-        await saveLater(userId, title, ctx.minutes);
+        await saveLater(userId, title, ctx.minutes, opts?.task);
         Alert.alert("Saved for later", "Find it in the Later tab.");
         return true;
     };
