@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Switch, Alert } from "react-native";
 import { supabase } from "@/lib/supabaseClient";
-import { findFreeSlot, findSlotSmart, addDays, dayOfWeekFromDate, diffMinutes, todayStr } from "@/lib/scheduling";
-import { scheduleTaskAlarm, cancelAlarm, getScheduledAlarms } from "@/lib/notifications";
+import { findFreeSlot, addDays, dayOfWeekFromDate, diffMinutes, todayStr } from "@/lib/scheduling";
+import { scheduleTaskAlarm, scheduleTaskAlarms, cancelAlarm, getScheduledAlarms } from "@/lib/notifications";
+import { resyncAlarms } from "@/lib/resyncAlarms";
+import { addTaskFlow } from "@/components/addTaskFlow";
 import type { Task, Profile, TimetableEvent } from "@/lib/types";
 
 type Tab = "today" | "pending" | "later";
@@ -19,6 +21,8 @@ export default function Tasks() {
     sleep_time: "23:00",
   });
   const [userId, setUserId] = useState<string | null>(null);
+  const [newMinutes, setNewMinutes] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     init();
@@ -93,7 +97,7 @@ export default function Tasks() {
         const notifId = t.alarm_enabled ? await scheduleTaskAlarm(todayStr(), slot.start, t.title) : null;
         await supabase
           .from("tasks")
-          .update({ task_date: todayStr(), start_time: slot.start, end_time: slot.end, notif_id: notifId })
+          .update({ parts: null, task_date: todayStr(), start_time: slot.start, end_time: slot.end, notif_id: notifId })
           .eq("id", t.id);
         busy.push({ start_time: slot.start, end_time: slot.end });
       }
@@ -101,34 +105,29 @@ export default function Tasks() {
   }
 
   async function addTask() {
-    if (!newTitle.trim() || !userId) return;
-    const dow = dayOfWeekFromDate(todayStr());
-    const { data: classes } = await supabase.from("timetable_events").select("*").eq("day_of_week", dow);
-    const busy = [...((classes as TimetableEvent[]) || []), ...todayTasks];
-    const slot = findSlotSmart(busy, 30, profile.wake_time, profile.sleep_time);
-    let notifId: string | null = null;
+    if (!newTitle.trim() || !userId || busy) return;
+    const typed = newMinutes.trim() ? Number(newMinutes) : undefined;
+    if (typed !== undefined && (!Number.isInteger(typed) || typed < 1 || typed > 1440)) {
+      Alert.alert("Check the minutes", "Type a whole number, or leave it empty.");
+      return;
+    }
+    setBusy(true); // stops a double tap from adding the task twice
     try {
-      notifId = slot ? await scheduleTaskAlarm(todayStr(), slot.start, newTitle.trim()) : null;
-      if (slot?.note) Alert.alert("Scheduled", slot.note);
-      if (slot && !notifId) {
-        Alert.alert("Alarm not set", "Task saved, but the reminder couldn't be scheduled (task time may be in the past).");
+      if (await addTaskFlow(userId, newTitle.trim(), typed)) {
+        setNewTitle("");
+        setNewMinutes("");
       }
     } catch (err: any) {
-      Alert.alert("Alarm scheduling failed", err?.message || String(err));
+      Alert.alert("Could not add the task", err?.message || String(err));
+    } finally {
+      setBusy(false);
+      loadAll();
     }
+  }
 
-    await supabase.from("tasks").insert({
-      user_id: userId,
-      title: newTitle.trim(),
-      task_date: todayStr(),
-      original_date: todayStr(),
-      start_time: slot?.start || null,
-      end_time: slot?.end || null,
-      status: "pending",
-      alarm_enabled: true,
-      notif_id: notifId,
-    });
-    setNewTitle("");
+  // gives a shortened or postponed subject its time and alarm back
+  async function restoreAlarms() {
+    await resyncAlarms().catch(console.error);
     loadAll();
   }
 
@@ -141,13 +140,13 @@ export default function Tasks() {
   async function rejectTask(t: Task) {
     await cancelAlarm(t.notif_id);
     await supabase.from("tasks").update({ status: "rejected" }).eq("id", t.id);
-    loadAll();
+    await restoreAlarms();
   }
 
   async function deleteTask(t: Task) {
     await cancelAlarm(t.notif_id);
     await supabase.from("tasks").delete().eq("id", t.id);
-    loadAll();
+    await restoreAlarms();
   }
 
   async function skipTask(task: Task) {
@@ -166,6 +165,7 @@ export default function Tasks() {
     const notifId = slot && task.alarm_enabled ? await scheduleTaskAlarm(tomorrow, slot.start, task.title) : null;
     await supabase.from("tasks").update({
       task_date: tomorrow,
+      parts: null,
       start_time: slot?.start || null,
       end_time: slot?.end || null,
       status: "pending",
@@ -191,6 +191,7 @@ export default function Tasks() {
       await supabase.from("tasks").update({
         start_time: slot.start,
         end_time: slot.end,
+        parts: null,
         notif_id: notifId,
       }).eq("id", task.id);
       loadAll();
@@ -200,7 +201,7 @@ export default function Tasks() {
   async function sendLater(t: Task) {
     await cancelAlarm(t.notif_id);
     await supabase.from("tasks").update({ status: "later", notif_id: null }).eq("id", t.id);
-    loadAll();
+    await restoreAlarms();
   }
 
   async function restoreFromLater(task: Task) {
@@ -211,6 +212,7 @@ export default function Tasks() {
     await supabase.from("tasks").update({
       status: "pending",
       task_date: todayStr(),
+      parts: null,
       start_time: slot?.start || null,
       end_time: slot?.end || null,
       notif_id: notifId,
@@ -223,7 +225,7 @@ export default function Tasks() {
       await cancelAlarm(t.notif_id);
       await supabase.from("tasks").update({ alarm_enabled: false, notif_id: null }).eq("id", t.id);
     } else {
-      const notifId = t.start_time ? await scheduleTaskAlarm(t.task_date, t.start_time, t.title) : null;
+      const notifId = t.start_time ? await scheduleTaskAlarms(t.task_date, t.parts ?? [{ start: t.start_time }], t.title) : null;
       await supabase.from("tasks").update({ alarm_enabled: true, notif_id: notifId }).eq("id", t.id);
     }
     loadAll();
@@ -259,8 +261,17 @@ export default function Tasks() {
             placeholderTextColor="#8B8FA3"
             style={[styles.input, { flex: 1, marginBottom: 0 }]}
           />
-          <TouchableOpacity onPress={addTask} style={styles.addBtn}>
-            <Text style={styles.addBtnText}>Add</Text>
+          <TextInput
+            value={newMinutes}
+            onChangeText={setNewMinutes}
+            placeholder="min"
+            placeholderTextColor="#8B8FA3"
+            keyboardType="number-pad"
+            maxLength={4}
+            style={[styles.input, { width: 56, marginBottom: 0 }]}
+          />
+          <TouchableOpacity onPress={addTask} disabled={busy} style={[styles.addBtn, busy && { opacity: 0.5 }]}>
+            <Text style={styles.addBtnText}>{busy ? "…" : "Add"}</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -286,7 +297,11 @@ export default function Tasks() {
             )}
             <View style={{ flex: 1 }}>
               <Text style={[styles.taskTitle, t.status === "done" && styles.taskTitleDone]}>{t.title}</Text>
-              {t.start_time && <Text style={styles.taskTime}>{t.start_time} – {t.end_time}</Text>}
+              {t.start_time && (
+                <Text style={styles.taskTime}>
+                  {(t.parts ?? [{ start: t.start_time, end: t.end_time! }]).map((p) => `${p.start.slice(0, 5)} – ${p.end.slice(0, 5)}`).join(", ")}
+                </Text>
+              )}
               {tab === "pending" && <Text style={styles.overdueText}>overdue from {t.task_date}</Text>}
               {tab === "later" && <Text style={styles.parkedText}>parked since {t.original_date}</Text>}
             </View>
