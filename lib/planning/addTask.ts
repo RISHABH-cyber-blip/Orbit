@@ -34,18 +34,23 @@ export async function loadDay(userId: string, date: string, moving?: Task) {
     };
 }
 
-export async function prepareTask(userId: string, title: string, date: string, typedMinutes?: number, moving?: Task) {
-    const { rows, day, tasks, wake, sleep } = await loadDay(userId, date, moving);
-
-    let advice: { minutes: number | null; sameSubjectId: string | null; blocks: BlockAdvice[] } | null = null;
+// returns null when AI cannot be reached
+export async function askAI(title: string, events: { id: string; subject: string; start_time: string; end_time: string }[]) {
+    const subjects = events.slice(0, 40)
+        .map((e) => ({ id: e.id, title: e.subject.slice(0, 100), start: e.start_time, end: e.end_time }));
     try {
-        const subjects = day.filter((e) => !e.postponed).slice(0, 40)
-            .map((e) => ({ id: e.id, title: e.subject.slice(0, 100), start: e.start_time, end: e.end_time }));
         const res = await supabase.functions.invoke("plan-task", { body: { title: title.slice(0, 200), subjects } });
-        if (!res.error) advice = res.data;
+        if (!res.error) return res.data as { minutes: number | null; sameSubjectId: string | null; blocks: BlockAdvice[] };
     } catch (e) {
         console.error("plan-task failed", e);
     }
+    return null;
+}
+
+export async function prepareTask(userId: string, title: string, date: string, typedMinutes?: number, moving?: Task) {
+    const { rows, day, tasks, wake, sleep } = await loadDay(userId, date, moving);
+
+    const advice = await askAI(title, day.filter((e) => !e.postponed));
 
     return {
         title,
