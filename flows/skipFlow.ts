@@ -9,6 +9,7 @@ import { prepareWeek } from "@/lib/tasks/weekPlan";
 import { resyncAlarms } from "@/lib/alarms/resyncAlarms";
 import type { Task } from "@/lib/core/types";
 import { ask } from "./addTaskFlow";
+import { format12h } from "@/lib/utils/time";
 
 const dayName = (date: string) =>
     new Date(date + "T00:00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
@@ -34,7 +35,7 @@ export async function skipFlow(userId: string, task: Task): Promise<void> {
         ].filter(Boolean).join("\n");
 
         const a = await ask(`Move to ${dayName(choice.date)}?`,
-            `${describePlan(choice.plan, task.title, choice.ctx.minutes)}\n${notes}`,
+            `${describePlan(choice.plan, task.title, choice.ctx.minutes, format12h)}\n${notes}`,
             [["Cancel", "cancel"], ["Another day", "other"], ["OK", "ok"]]);
 
         if (a === "other") refused.push(choice.date);

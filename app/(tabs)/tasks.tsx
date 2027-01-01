@@ -9,8 +9,13 @@ import { dropTask, markDone, removeTask, shiftTask } from "@/lib/tasks/taskActio
 import { addTaskFlow, ask } from "@/flows/addTaskFlow";
 import { skipFlow } from "@/flows/skipFlow";
 import type { Task } from "@/lib/core/types";
+import { formatParts } from "@/lib/utils/time";
 
 type Tab = "today" | "upcoming" | "pending" | "later";
+
+// "2026-12-31" -> "Thu, 31 Dec"
+const dayLabel = (date: string) =>
+  new Date(date + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 
 export default function Tasks() {
   const [tab, setTab] = useState<Tab>("today");
@@ -195,11 +200,11 @@ export default function Tasks() {
               <Text style={[styles.taskTitle, t.status === "done" && styles.taskTitleDone]}>{t.title}</Text>
               {t.start_time && (
                 <Text style={styles.taskTime}>
-                  {(t.parts ?? [{ start: t.start_time, end: t.end_time! }]).map((p) => `${p.start.slice(0, 5)} – ${p.end.slice(0, 5)}`).join(", ")}
+                  {formatParts(t.parts ?? [{ start: t.start_time, end: t.end_time! }])}
                 </Text>
               )}
-              {tab === "upcoming" && <Text style={styles.parkedText}>planned for {t.task_date}</Text>}
-              {tab === "pending" && <Text style={styles.overdueText}>overdue from {t.task_date}</Text>}
+              {tab === "upcoming" && <Text style={styles.parkedText}>planned for {dayLabel(t.task_date)}</Text>}
+              {tab === "pending" && <Text style={styles.overdueText}>missed on {dayLabel(t.task_date)}</Text>}
               {tab === "later" && <Text style={styles.parkedText}>parked since {t.original_date}</Text>}
             </View>
             {tab !== "later" && t.start_time && (

@@ -4,6 +4,7 @@ import { describePlan } from "@/lib/planning/describePlan";
 import { planFor, prepareTask, saveLater, saveTask, tomorrowStr, type Answers } from "@/lib/tasks/addTask";
 import { todayStr } from "@/lib/utils/scheduling";
 import type { Task } from "@/lib/core/types";
+import { format12h } from "@/lib/utils/time";
 
 // Android shows at most 3 buttons. Closing the box returns null.
 export function ask<T extends string>(title: string, message: string, options: [string, T][]) {
@@ -60,7 +61,7 @@ export async function addTaskFlow(
             options.push(["OK", "ok"]);
             const note = ctx.aiWorked ? "" : "\n\nAI is unavailable, so no subject is changed.";
             const a = await ask(ctx.date === todayStr() ? "Add for today?" : "Add for tomorrow?",
-                describePlan(plan, title, ctx.minutes) + note, options);
+                describePlan(plan, title, ctx.minutes, format12h) + note, options);
             if (a === "other") keep.push(plan.changes[0].id);
             else if (a !== "ok") return false;
             else {

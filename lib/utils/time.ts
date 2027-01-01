@@ -19,3 +19,8 @@ export function format12h(t: string): string {
     const [h, m] = t.split(":").map(Number);
     return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
+
+// [{start: "19:00", end: "20:00"}] -> "7:00 PM – 8:00 PM"
+export function formatParts(parts: { start: string; end: string }[]): string {
+    return parts.map((p) => `${format12h(p.start)} – ${format12h(p.end)}`).join(", ");
+}

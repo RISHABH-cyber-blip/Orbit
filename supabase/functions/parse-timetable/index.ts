@@ -39,7 +39,8 @@ Deno.serve(async (req: any) => {
 
     const system = "This is a photo of a class/college timetable. Extract every class into strict JSON only — no markdown fences, no preamble. " +
       'Format: {"events":[{"day_of_week":1,"start_time":"09:00","end_time":"09:55","subject":"Software Engineering"}]}. ' +
-      "day_of_week uses 0=Sunday,1=Monday,...6=Saturday. Times must be 24-hour HH:MM. Strip course codes/room numbers/teacher names from subject, keep it short." +
+      "day_of_week uses 0=Sunday,1=Monday,...6=Saturday. Times must be 24-hour HH:MM. Strip course codes/room numbers/teacher names from subject, keep it short. " +
+      "If a time has no AM or PM, assume college hours: 7:00 to 11:59 is morning, 12:00 to 6:59 is afternoon or evening (13:00 to 18:59 for 1:00 to 6:59)." +
       "\n\nImage data is provided as a base64 string.";
 
     const result = await model.generateContent([
