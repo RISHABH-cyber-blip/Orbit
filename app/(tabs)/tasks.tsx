@@ -5,16 +5,17 @@ import { supabase } from "@/lib/supabaseClient";
 import { todayStr } from "@/lib/scheduling";
 import { scheduleTaskAlarms, cancelAlarm, getScheduledAlarms } from "@/lib/notifications";
 import { minutesOf } from "@/lib/planning/dayBlocks";
-import { tomorrowStr } from "@/lib/planning/addTask";
-import { countSkip, dropTask, markDone, removeTask, shiftTask } from "@/lib/planning/taskActions";
+import { dropTask, markDone, removeTask, shiftTask } from "@/lib/planning/taskActions";
 import { addTaskFlow, ask } from "@/components/addTaskFlow";
+import { skipFlow } from "@/components/skipFlow";
 import type { Task } from "@/lib/types";
 
-type Tab = "today" | "pending" | "later";
+type Tab = "today" | "upcoming" | "pending" | "later";
 
 export default function Tasks() {
   const [tab, setTab] = useState<Tab>("today");
   const [todayTasks, setTodayTasks] = useState<Task[]>([]);
+  const [upcomingTasks, setUpcomingTasks] = useState<Task[]>([]);
   const [pendingTasks, setPendingTasks] = useState<Task[]>([]);
   const [laterTasks, setLaterTasks] = useState<Task[]>([]);
   const [newTitle, setNewTitle] = useState("");
@@ -38,12 +39,14 @@ export default function Tasks() {
 
   async function loadAll() {
     const tasks = () => supabase.from("tasks").select("*");
-    const [today, pending, later] = await Promise.all([
+    const [today, upcoming, pending, later] = await Promise.all([
       tasks().eq("task_date", todayStr()).neq("status", "later").order("start_time"),
+      tasks().eq("status", "pending").gt("task_date", todayStr()).order("task_date").order("start_time"),
       tasks().eq("status", "pending").lt("task_date", todayStr()).order("task_date"),
       tasks().eq("status", "later").order("original_date", { ascending: false }),
     ]);
     setTodayTasks((today.data as Task[]) || []);
+    setUpcomingTasks((upcoming.data as Task[]) || []);
     setPendingTasks((pending.data as Task[]) || []);
     setLaterTasks((later.data as Task[]) || []);
   }
@@ -81,7 +84,7 @@ export default function Tasks() {
     if (!userId) return;
     run(async () => {
       const start = await shiftTask(userId, t);
-      if (!start) Alert.alert("No free time left today", "Use Skip to move it to tomorrow, or Later.");
+      if (!start) Alert.alert("No free time left today", "Use Skip to move it to another day, or Later.");
     });
   }
 
@@ -94,7 +97,7 @@ export default function Tasks() {
         if (a === null) return;
         if (a !== "skip") return dropTask(t, a);
       }
-      if (await addTaskFlow(userId, t.title, minutesOf(t), { task: t, date: tomorrowStr() })) await countSkip(t);
+      await skipFlow(userId, t);
     });
   }
 
@@ -125,12 +128,12 @@ export default function Tasks() {
 
   const activeTodayTasks = todayTasks.filter((t) => t.status === "pending");
   const completedToday = todayTasks.filter((t) => t.status === "done" || t.status === "rejected");
-  const list = tab === "today" ? activeTodayTasks : tab === "pending" ? pendingTasks : laterTasks;
+  const list = { today: activeTodayTasks, upcoming: upcomingTasks, pending: pendingTasks, later: laterTasks }[tab];
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 60 }}>
       <View style={styles.tabRow}>
-        {(["today", "pending", "later"] as Tab[]).map((t) => (
+        {(["today", "upcoming", "pending", "later"] as Tab[]).map((t) => (
           <TouchableOpacity
             key={t}
             onPress={() => setTab(t)}
@@ -171,6 +174,7 @@ export default function Tasks() {
       {list.length === 0 && (
         <Text style={styles.emptyText}>
           {tab === "today" && "Nothing scheduled yet."}
+          {tab === "upcoming" && "Nothing planned for later days."}
           {tab === "pending" && "Nothing overdue. Clean slate."}
           {tab === "later" && "No parked tasks."}
         </Text>
@@ -179,7 +183,7 @@ export default function Tasks() {
       {list.map((t) => (
         <View key={t.id} style={styles.taskCard}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            {tab !== "later" && (
+            {(tab === "today" || tab === "pending") && (
               <TouchableOpacity
                 onPress={() => run(() => markDone(t))}
                 style={[styles.checkbox, t.status === "done" && styles.checkboxDone]}
@@ -194,6 +198,7 @@ export default function Tasks() {
                   {(t.parts ?? [{ start: t.start_time, end: t.end_time! }]).map((p) => `${p.start.slice(0, 5)} – ${p.end.slice(0, 5)}`).join(", ")}
                 </Text>
               )}
+              {tab === "upcoming" && <Text style={styles.parkedText}>planned for {t.task_date}</Text>}
               {tab === "pending" && <Text style={styles.overdueText}>overdue from {t.task_date}</Text>}
               {tab === "later" && <Text style={styles.parkedText}>parked since {t.original_date}</Text>}
             </View>
@@ -221,6 +226,11 @@ export default function Tasks() {
                   <Text style={[styles.actionBtnText, { color: "#E8735A" }]}>Reject</Text>
                 </TouchableOpacity>
               </>
+            )}
+            {tab === "upcoming" && (
+              <TouchableOpacity onPress={() => run(() => dropTask(t, "later"))} style={styles.actionBtn}>
+                <Text style={styles.actionBtnText}>Later</Text>
+              </TouchableOpacity>
             )}
             {tab === "pending" && (
               <>
