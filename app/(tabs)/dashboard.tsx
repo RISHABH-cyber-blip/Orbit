@@ -1,9 +1,9 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { View, Text, StyleSheet, ScrollView } from "react-native";
-import { supabase } from "@/lib/supabaseClient";
-import { todayStr, toLocalDateStr } from "@/lib/scheduling";
-import TodayTimeline from "@/components/TodayTimeline";
+import { supabase } from "@/lib/core/supabaseClient";
+import { todayStr, toLocalDateStr } from "@/lib/utils/scheduling";
+import TodayTimeline from "@/components/dashboard/TodayTimeline";
 
 interface DayStat {
   date: string;

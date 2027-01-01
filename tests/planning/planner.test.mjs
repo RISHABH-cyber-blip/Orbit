@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planTask } from "../lib/planning/planner.ts";
+import { planTask } from "../../lib/planning/planner.ts";
 
 const b = (id, start, end, extra = {}) => ({ id, title: id, start, end, ...extra });
 const locked = { locked: true };

@@ -2,14 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Switch } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { supabase } from "@/lib/supabaseClient";
-import { scheduleClassAlarm, cancelAlarm } from "@/lib/notifications";
-import type { TimetableEvent } from "@/lib/types";
-import TimeField from "@/components/TimeField";
-import { format12h, toMinutes } from "@/lib/time";
+import { supabase } from "@/lib/core/supabaseClient";
+import { scheduleClassAlarm, cancelAlarm } from "@/lib/alarms/notifications";
+import type { TimetableEvent } from "@/lib/core/types";
+import TimeField from "@/components/common/TimeField";
+import { format12h, toMinutes } from "@/lib/utils/time";
 import { useRef } from "react";
 
-import { validateTimetable } from "@/lib/validateTimetable";
+import { validateTimetable } from "@/lib/timetable/validateTimetable";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const PALETTE = ["#F2A65A", "#6FCF97", "#7FB3F2", "#E8735A", "#C792EA", "#5AD1C6"];

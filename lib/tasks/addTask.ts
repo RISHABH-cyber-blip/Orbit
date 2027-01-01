@@ -1,12 +1,12 @@
 // Reads one date, asks AI for advice, and saves the plan the user accepted.
-import { supabase } from "../supabaseClient";
-import { cancelAlarm, scheduleClassAlarm, scheduleTaskAlarms } from "../notifications";
-import { addDays, dayOfWeekFromDate, todayStr } from "../scheduling";
-import { toHHMM } from "../time";
-import type { TimetableEvent, Task } from "../types";
-import { applyDayChanges } from "./dayPlan";
-import { buildBlocks, ringAfterPostpone, type BlockAdvice } from "./dayBlocks";
-import { planTask, type Plan } from "./planner";
+import { supabase } from "../core/supabaseClient";
+import { cancelAlarm, scheduleClassAlarm, scheduleTaskAlarms } from "../alarms/notifications";
+import { addDays, dayOfWeekFromDate, todayStr } from "../utils/scheduling";
+import { toHHMM } from "../utils/time";
+import type { TimetableEvent, Task } from "../core/types";
+import { applyDayChanges } from "../planning/dayPlan";
+import { buildBlocks, ringAfterPostpone, type BlockAdvice } from "../planning/dayBlocks";
+import { planTask, type Plan } from "../planning/planner";
 
 const DEFAULT_MINUTES = 30;
 

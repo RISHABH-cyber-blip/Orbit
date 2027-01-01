@@ -1,9 +1,9 @@
 // The questions the user sees while a task is added.
 import { Alert } from "react-native";
 import { describePlan } from "@/lib/planning/describePlan";
-import { planFor, prepareTask, saveLater, saveTask, tomorrowStr, type Answers } from "@/lib/planning/addTask";
-import { todayStr } from "@/lib/scheduling";
-import type { Task } from "@/lib/types";
+import { planFor, prepareTask, saveLater, saveTask, tomorrowStr, type Answers } from "@/lib/tasks/addTask";
+import { todayStr } from "@/lib/utils/scheduling";
+import type { Task } from "@/lib/core/types";
 
 // Android shows at most 3 buttons. Closing the box returns null.
 export function ask<T extends string>(title: string, message: string, options: [string, T][]) {

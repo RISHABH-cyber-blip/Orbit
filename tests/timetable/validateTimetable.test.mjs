@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateTimetable } from "../lib/validateTimetable.ts";
+import { validateTimetable } from "../../lib/timetable/validateTimetable.ts";
 
 const good = { day_of_week: 1, start_time: "9:00", end_time: "09:55", subject: " Maths " };
 const run = (change, existing) => validateTimetable([{ ...good, ...change }], existing);

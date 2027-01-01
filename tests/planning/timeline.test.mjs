@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTimeline } from "../lib/planning/timeline.ts";
+import { buildTimeline } from "../../lib/planning/timeline.ts";
 
 const ev = (id, start_time, end_time, extra = {}) => ({ id, subject: id, start_time, end_time, color: "#fff", ...extra });
 const task = (extra) => ({ id: "t", title: "Read", start_time: "22:45", end_time: "23:00", status: "pending", ...extra });

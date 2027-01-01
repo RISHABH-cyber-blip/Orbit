@@ -1,13 +1,13 @@
 // Skip: find a good day in the coming week and ask before moving.
 import { Alert } from "react-native";
-import { saveTask } from "@/lib/planning/addTask";
+import { saveTask } from "@/lib/tasks/addTask";
 import { minutesOf } from "@/lib/planning/dayBlocks";
 import { describePlan } from "@/lib/planning/describePlan";
 import { pickDay } from "@/lib/planning/pickDay";
-import { countSkip, dropTask } from "@/lib/planning/taskActions";
-import { prepareWeek } from "@/lib/planning/weekPlan";
-import { resyncAlarms } from "@/lib/resyncAlarms";
-import type { Task } from "@/lib/types";
+import { countSkip, dropTask } from "@/lib/tasks/taskActions";
+import { prepareWeek } from "@/lib/tasks/weekPlan";
+import { resyncAlarms } from "@/lib/alarms/resyncAlarms";
+import type { Task } from "@/lib/core/types";
 import { ask } from "./addTaskFlow";
 
 const dayName = (date: string) =>

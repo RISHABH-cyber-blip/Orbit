@@ -1,9 +1,9 @@
 // Looks at the coming days for a skipped task. One AI call for the whole week.
-import { addDays, dayOfWeekFromDate, todayStr } from "../scheduling";
-import type { Task } from "../types";
+import { addDays, dayOfWeekFromDate, todayStr } from "../utils/scheduling";
+import type { Task } from "../core/types";
 import { askAI, loadDay, planFor, type Prepared } from "./addTask";
-import { buildBlocks, minutesOf } from "./dayBlocks";
-import type { DayOption } from "./pickDay";
+import { buildBlocks, minutesOf } from "../planning/dayBlocks";
+import type { DayOption } from "../planning/pickDay";
 
 export type WeekOption = DayOption & { ctx: Prepared; plan: ReturnType<typeof planFor> };
 

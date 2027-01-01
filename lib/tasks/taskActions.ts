@@ -1,13 +1,13 @@
 // Done, Shift, Later, Reject and Delete. (Skip and Restore use addTaskFlow.)
-import { supabase } from "../supabaseClient";
-import { cancelAlarm, scheduleTaskAlarms } from "../notifications";
-import { resyncAlarms } from "../resyncAlarms";
-import { todayStr } from "../scheduling";
-import { toHHMM } from "../time";
-import type { Task } from "../types";
+import { supabase } from "../core/supabaseClient";
+import { cancelAlarm, scheduleTaskAlarms } from "../alarms/notifications";
+import { resyncAlarms } from "../alarms/resyncAlarms";
+import { todayStr } from "../utils/scheduling";
+import { toHHMM } from "../utils/time";
+import type { Task } from "../core/types";
 import { loadDay } from "./addTask";
-import { buildBlocks, minutesOf } from "./dayBlocks";
-import { findShift } from "./planner";
+import { buildBlocks, minutesOf } from "../planning/dayBlocks";
+import { findShift } from "../planning/planner";
 
 async function update(id: string, values: Record<string, unknown>) {
     const { error } = await supabase.from("tasks").update(values).eq("id", id);

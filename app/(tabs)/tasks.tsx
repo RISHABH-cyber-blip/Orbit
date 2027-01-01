@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Switch, Alert } from "react-native";
-import { supabase } from "@/lib/supabaseClient";
-import { todayStr } from "@/lib/scheduling";
-import { scheduleTaskAlarms, cancelAlarm, getScheduledAlarms } from "@/lib/notifications";
+import { supabase } from "@/lib/core/supabaseClient";
+import { todayStr } from "@/lib/utils/scheduling";
+import { scheduleTaskAlarms, cancelAlarm, getScheduledAlarms } from "@/lib/alarms/notifications";
 import { minutesOf } from "@/lib/planning/dayBlocks";
-import { dropTask, markDone, removeTask, shiftTask } from "@/lib/planning/taskActions";
-import { addTaskFlow, ask } from "@/components/addTaskFlow";
-import { skipFlow } from "@/components/skipFlow";
-import type { Task } from "@/lib/types";
+import { dropTask, markDone, removeTask, shiftTask } from "@/lib/tasks/taskActions";
+import { addTaskFlow, ask } from "@/flows/addTaskFlow";
+import { skipFlow } from "@/flows/skipFlow";
+import type { Task } from "@/lib/core/types";
 
 type Tab = "today" | "upcoming" | "pending" | "later";
 

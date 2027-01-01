@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppState, ScrollView, StyleSheet, Text, TouchableOpacity } from "react-native";
 import { useRouter } from "expo-router";
-import { getPermissionSteps, openAppInfo } from "@/lib/permissions";
-import { resyncAlarms } from "@/lib/resyncAlarms";
+import { getPermissionSteps, openAppInfo } from "@/lib/alarms/permissions";
+import { resyncAlarms } from "@/lib/alarms/resyncAlarms";
 
 type Step = Awaited<ReturnType<typeof getPermissionSteps>>[number];
 

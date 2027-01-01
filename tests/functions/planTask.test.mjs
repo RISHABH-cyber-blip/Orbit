@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanAdvice, readRequest } from "../supabase/functions/plan-task/clean.ts";
+import { cleanAdvice, readRequest } from "../../supabase/functions/plan-task/clean.ts";
 
 const apt = { id: "apt", title: "Aptitude", start: "22:00", end: "23:00" };
 const reply = (o) => cleanAdvice(JSON.stringify(o), [apt]);

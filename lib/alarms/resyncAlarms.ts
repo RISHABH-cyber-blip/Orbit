@@ -1,7 +1,7 @@
-import { supabase } from "./supabaseClient";
+import { supabase } from "../core/supabaseClient";
 import { scheduleClassAlarm, scheduleTaskAlarms, cancelAllAlarms } from "./notifications";
-import { ringAfterPostpone } from "./planning/dayBlocks";
-import { todayStr } from "./scheduling";
+import { ringAfterPostpone } from "../planning/dayBlocks";
+import { todayStr } from "../utils/scheduling";
 
 export async function resyncAlarms() {
   // Read first. If offline, stop here and keep the old alarms.

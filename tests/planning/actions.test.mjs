@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findShift } from "../lib/planning/planner.ts";
-import { minutesOf } from "../lib/planning/dayBlocks.ts";
+import { findShift } from "../../lib/planning/planner.ts";
+import { minutesOf } from "../../lib/planning/dayBlocks.ts";
 
 const b = (start, end) => ({ id: start, title: start, start, end });
 const shift = (extra) => findShift({ blocks: [], minutes: 30, now: "11:00", taskEnd: "12:00", wake: "07:00", sleep: "23:00", ...extra });

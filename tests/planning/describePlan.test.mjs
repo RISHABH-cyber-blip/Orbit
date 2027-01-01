@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describePlan } from "../lib/planning/describePlan.ts";
+import { describePlan } from "../../lib/planning/describePlan.ts";
 
 const part = { start: "22:45", end: "23:00" };
 const change = (newEnd, minutesTaken) => ({ id: "a", title: "Aptitude", start: "22:00", newEnd, minutesTaken });

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Redirect } from "expo-router";
 import { View } from "react-native";
 import type { Session } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabaseClient";
+import { supabase } from "@/lib/core/supabaseClient";
 
 export default function Index() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);

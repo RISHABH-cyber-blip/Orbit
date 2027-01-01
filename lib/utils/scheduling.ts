@@ -1,4 +1,4 @@
-import { ScheduleBlock } from "./types";
+import { ScheduleBlock } from "../core/types";
 
 export function timeToMinutes(t: string | null): number | null {
   if (!t) return null;

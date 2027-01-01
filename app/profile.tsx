@@ -4,10 +4,10 @@ import * as DocumentPicker from "expo-document-picker";
 import * as IntentLauncher from "expo-intent-launcher";
 import { File, Paths } from "expo-file-system";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { supabase } from "@/lib/supabaseClient";
-import { cancelAllAlarms, areAlarmsPaused, setAlarmsPaused } from "@/lib/notifications";
-import { resyncAlarms } from "@/lib/resyncAlarms";
-import { AlarmSound, getAlarmSound, saveAlarmSound } from "@/lib/alarmSound";
+import { supabase } from "@/lib/core/supabaseClient";
+import { cancelAllAlarms, areAlarmsPaused, setAlarmsPaused } from "@/lib/alarms/notifications";
+import { resyncAlarms } from "@/lib/alarms/resyncAlarms";
+import { AlarmSound, getAlarmSound, saveAlarmSound } from "@/lib/alarms/alarmSound";
 
 export default function Profile() {
     const [email, setEmail] = useState("");

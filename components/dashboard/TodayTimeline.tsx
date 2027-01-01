@@ -2,12 +2,12 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
-import { supabase } from "@/lib/supabaseClient";
+import { supabase } from "@/lib/core/supabaseClient";
 import { applyDayChanges } from "@/lib/planning/dayPlan";
 import { buildTimeline, type TimelineItem } from "@/lib/planning/timeline";
-import { dayOfWeekFromDate, todayStr } from "@/lib/scheduling";
-import { format12h, toHHMM } from "@/lib/time";
-import type { Task, TimetableEvent } from "@/lib/types";
+import { dayOfWeekFromDate, todayStr } from "@/lib/utils/scheduling";
+import { format12h, toHHMM } from "@/lib/utils/time";
+import type { Task, TimetableEvent } from "@/lib/core/types";
 
 export default function TodayTimeline() {
     const [items, setItems] = useState<TimelineItem[] | null>(null);

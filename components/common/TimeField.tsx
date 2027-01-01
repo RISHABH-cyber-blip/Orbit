@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Text, TouchableOpacity, StyleSheet } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { format12h, toDate, toHHMM } from "@/lib/time";
+import { format12h, toDate, toHHMM } from "@/lib/utils/time";
 
 type Props = { label: string; value: string; onChange: (v: string) => void };
 

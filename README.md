@@ -21,7 +21,7 @@ A smart student companion app built with **Expo SDK 58, React Native 0.88, Expo 
 3. **Smart Task Scheduler (`app/(tabs)/tasks.tsx`)**:
    - 3 tabs: **Today / Pending / Later**.
    - Automatic overdue task rollover on startup into free schedule slots.
-   - Smart slot finder (`lib/scheduling.ts`) that squeezes tasks into free time or intelligently trims sleep time when packed.
+   - Smart slot finder (`lib/utils/scheduling.ts`) that squeezes tasks into free time or intelligently trims sleep time when packed.
    - Task action controls: **Shift** (new slot today), **Skip** (auto-scheduled for tomorrow), **Later** (parked), **Reject**, **Delete**, and **Restore**.
    - Individual notification alarm toggle switch.
    - Safe in-app scheduled alarm debugger.
@@ -30,7 +30,7 @@ A smart student companion app built with **Expo SDK 58, React Native 0.88, Expo 
    - Embedded student AI coach connected to Supabase Edge Function `assistant`.
    - Full student context: profile goals, field of study, sleep/wake hours, today's classes, today's tasks, overdue tasks.
 
-5. **True Native Background Alarms (`lib/notifications.ts`, `lib/resyncAlarms.ts`)**:
+5. **True Native Background Alarms (`lib/alarms/notifications.ts`, `lib/alarms/resyncAlarms.ts`)**:
    - Powered by `expo-notifications` with maximum priority channel, sound, and vibration.
    - Safe dynamic import wrapper preventing crashes on Android in Expo Go.
    - Session startup alarm resync: clears obsolete alerts and reschedules all active classes and pending tasks.

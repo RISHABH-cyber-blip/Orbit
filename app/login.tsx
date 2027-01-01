@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
-import { supabase } from "@/lib/supabaseClient";
+import { supabase } from "@/lib/core/supabaseClient";
 
 export default function Login() {
   const [email, setEmail] = useState("");

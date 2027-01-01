@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Stack, useRouter, useSegments } from "expo-router";
 import type { Session } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabaseClient";
+import { supabase } from "@/lib/core/supabaseClient";
 import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
-import { allPermissionsGranted } from "@/lib/permissions";
-import { resyncAlarms } from "@/lib/resyncAlarms";
+import { allPermissionsGranted } from "@/lib/alarms/permissions";
+import { resyncAlarms } from "@/lib/alarms/resyncAlarms";
 
 export default function RootLayout() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);

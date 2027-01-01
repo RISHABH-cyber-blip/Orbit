@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pickDay } from "../lib/planning/pickDay.ts";
+import { pickDay } from "../../lib/planning/pickDay.ts";
 
 // d1 = tomorrow
 const d = (n, extra = {}) => ({ date: "d" + n, isSunday: false, taskMinutes: 0, kind: "free", ...extra });

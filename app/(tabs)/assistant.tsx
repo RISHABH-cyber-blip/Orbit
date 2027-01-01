@@ -1,7 +1,7 @@
 import { useState, useRef, ElementRef } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from "react-native";
-import { supabase } from "@/lib/supabaseClient";
-import { todayStr } from "@/lib/scheduling";
+import { supabase } from "@/lib/core/supabaseClient";
+import { todayStr } from "@/lib/utils/scheduling";
 
 interface ChatMessage {
   role: "user" | "assistant";
