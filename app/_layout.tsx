@@ -4,13 +4,35 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/core/supabaseClient";
 import { StatusBar } from "expo-status-bar";
-import { Alert, AppState, View } from "react-native";
+import { Alert, AppState, Platform, View } from "react-native";
 import { clearChecks, syncChecks } from "@/lib/alarms/checkAlerts";
 import { setDone } from "@/lib/tasks/reviewData";
 import { allPermissionsGranted } from "@/lib/alarms/permissions";
 import { resyncAlarms } from "@/lib/alarms/resyncAlarms";
 import * as Notifications from "expo-notifications";
 import { scheduleNightReview } from "@/lib/alarms/nightReview";
+
+function ReviewNotificationHandler({ session }: { session: Session | null }) {
+  const router = useRouter();
+  const tapped = Notifications.useLastNotificationResponse();
+
+  useEffect(() => {
+    const data = tapped?.notification.request.content.data;
+    if (!session || !tapped || data?.screen !== "review") return;
+    Notifications.clearLastNotificationResponse();
+    (async () => {
+      const { kind, id, date } = data;
+      if (tapped.actionIdentifier === "done" && (kind === "class" || kind === "task")
+        && typeof id === "string" && typeof date === "string") {
+        await setDone({ kind, id }, date, true);
+        await Notifications.dismissNotificationAsync(tapped.notification.request.identifier);
+      }
+      router.push("/review");
+    })().catch((err) => Alert.alert("Could not save", err?.message || String(err)));
+  }, [session, tapped]);
+
+  return null;
+}
 
 export default function RootLayout() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -52,23 +74,6 @@ export default function RootLayout() {
     return () => sub.remove();
   }, [session === undefined, session?.user.id]);
 
-  // tapping a reminder opens the day check; its Done button also ticks the item
-  const tapped = Notifications.useLastNotificationResponse();
-  useEffect(() => {
-    const data = tapped?.notification.request.content.data;
-    if (!session || !tapped || data?.screen !== "review") return;
-    Notifications.clearLastNotificationResponse();
-    (async () => {
-      const { kind, id, date } = data;
-      if (tapped.actionIdentifier === "done" && (kind === "class" || kind === "task")
-        && typeof id === "string" && typeof date === "string") {
-        await setDone({ kind, id }, date, true);
-        await Notifications.dismissNotificationAsync(tapped.notification.request.identifier);
-      }
-      router.push("/review");
-    })().catch((err) => Alert.alert("Could not save", err?.message || String(err)));
-  }, [session, tapped]);
-
   useEffect(() => {
     if (session === undefined) return;
     if (!session && segments[0] !== "login") router.replace("/login");
@@ -89,6 +94,7 @@ export default function RootLayout() {
   return (
     <>
       <StatusBar style="light" />
+      {Platform.OS !== "web" && <ReviewNotificationHandler session={session} />}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#14171F" } }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="login" />
