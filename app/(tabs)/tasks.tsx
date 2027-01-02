@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { isOver, partsOf } from "@/lib/planning/review";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Switch, Alert } from "react-native";
 import { supabase } from "@/lib/core/supabaseClient";
 import { todayStr } from "@/lib/utils/scheduling";
@@ -27,6 +28,7 @@ export default function Tasks() {
   const [newMinutes, setNewMinutes] = useState("");
   const [userId, setUserId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? null));
@@ -131,9 +133,13 @@ export default function Tasks() {
     });
   }
 
-  const activeTodayTasks = todayTasks.filter((t) => t.status === "pending");
+  // today's unfinished tasks whose time is over are already pending
+  const open = todayTasks.filter((t) => t.status === "pending");
+  const missedToday = open.filter((t) => isOver(t.task_date, partsOf(t), Date.now()));
+  const activeTodayTasks = open.filter((t) => !missedToday.includes(t));
+  const allPending = [...pendingTasks, ...missedToday];
   const completedToday = todayTasks.filter((t) => t.status === "done" || t.status === "rejected");
-  const list = { today: activeTodayTasks, upcoming: upcomingTasks, pending: pendingTasks, later: laterTasks }[tab];
+  const list = { today: activeTodayTasks, upcoming: upcomingTasks, pending: allPending, later: laterTasks }[tab];
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 60 }}>
@@ -145,7 +151,7 @@ export default function Tasks() {
             style={[styles.tabChip, tab === t && styles.tabChipActive]}
           >
             <Text style={[styles.tabChipText, tab === t && styles.tabChipTextActive]}>
-              {t}{t === "pending" && pendingTasks.length > 0 ? ` (${pendingTasks.length})` : ""}
+              {t}{t === "pending" && allPending.length > 0 ? ` (${allPending.length})` : ""}
             </Text>
           </TouchableOpacity>
         ))}
@@ -174,6 +180,12 @@ export default function Tasks() {
             <Text style={styles.addBtnText}>{busy ? "…" : "Add"}</Text>
           </TouchableOpacity>
         </View>
+      )}
+
+      {tab === "pending" && (
+        <TouchableOpacity onPress={() => router.push("/review")} style={styles.actionBtn}>
+          <Text style={styles.actionBtnText}>Day check: tick classes and tasks</Text>
+        </TouchableOpacity>
       )}
 
       {list.length === 0 && (
