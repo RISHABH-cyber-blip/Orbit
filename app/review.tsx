@@ -4,6 +4,7 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert } from "rea
 import { supabase } from "@/lib/core/supabaseClient";
 import type { CheckItem } from "@/lib/planning/review";
 import { loadReview, setDone } from "@/lib/tasks/reviewData";
+import { saveAnswers } from "@/lib/alarms/questions";
 import { addDays, todayStr } from "@/lib/utils/scheduling";
 import { formatParts } from "@/lib/utils/time";
 
@@ -15,6 +16,7 @@ export default function Review() {
     const date = day === "today" ? todayStr() : addDays(todayStr(), -1);
 
     const load = useCallback(async () => {
+        await saveAnswers().catch(console.error);
         const { data } = await supabase.auth.getUser();
         if (data.user) setItems(await loadReview(data.user.id, date));
     }, [date]);

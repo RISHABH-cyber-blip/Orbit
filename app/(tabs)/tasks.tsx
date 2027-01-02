@@ -6,6 +6,7 @@ import { supabase } from "@/lib/core/supabaseClient";
 import { todayStr } from "@/lib/utils/scheduling";
 import { scheduleTaskAlarms, cancelAlarm, getScheduledAlarms } from "@/lib/alarms/notifications";
 import { syncChecks } from "@/lib/alarms/checkAlerts";
+import { saveAnswers } from "@/lib/alarms/questions";
 import { minutesOf } from "@/lib/planning/dayBlocks";
 import { dropTask, markDone, removeTask, shiftTask } from "@/lib/tasks/taskActions";
 import { addTaskFlow, ask } from "@/flows/addTaskFlow";
@@ -46,6 +47,7 @@ export default function Tasks() {
   }
 
   async function loadAll() {
+    await saveAnswers().catch(console.error);
     const tasks = () => supabase.from("tasks").select("*");
     const [today, upcoming, pending, later] = await Promise.all([
       tasks().eq("task_date", todayStr()).neq("status", "later").order("start_time"),

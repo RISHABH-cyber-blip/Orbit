@@ -1,15 +1,17 @@
-// Silent "Done?" notifications for items that have free time after them.
+// Silent "Done?" notifications, and the questions for the alarm screen.
 import * as Notifications from "expo-notifications";
 import { supabase } from "../core/supabaseClient";
-import { planChecks } from "../planning/review";
+import { planChecks, planQuestions } from "../planning/review";
 import { loadDay } from "../tasks/addTask";
 import { addDays, todayStr } from "../utils/scheduling";
 import { areAlarmsPaused } from "./notifications";
+import { saveAnswers, setQuestions, type Question } from "./questions";
 
 const PREFIX = "check:";
 const DAYS = 3; // today and the next 2 days
 
 export async function clearChecks() {
+    await setQuestions([]);
     const all = await Notifications.getAllScheduledNotificationsAsync();
     await Promise.all(all
         .filter((n) => n.identifier.startsWith(PREFIX))
@@ -17,6 +19,8 @@ export async function clearChecks() {
 }
 
 async function rebuild(userId: string) {
+    await saveAnswers(); // answers from the alarm screen go in before planning
+
     // read everything first: if a read fails, the old notifications stay
     const dates = Array.from({ length: DAYS }, (_, i) => addDays(todayStr(), i));
     const [days, log] = await Promise.all([
@@ -36,8 +40,10 @@ async function rebuild(userId: string) {
         { identifier: "done", buttonTitle: "Done ✓", options: { opensAppToForeground: true } },
     ]);
 
+    const questions: Question[] = [];
     for (const [i, date] of dates.entries()) {
         const done = (log.data ?? []).filter((r) => r.log_date === date).map((r) => r.event_id as string);
+        questions.push(...planQuestions(date, days[i].day, days[i].tasks, done, Date.now()));
         for (const c of planChecks(date, days[i].day, days[i].tasks, done, Date.now())) {
             await Notifications.scheduleNotificationAsync({
                 identifier: `${PREFIX}${date}:${c.kind}:${c.id}`,
@@ -51,6 +57,7 @@ async function rebuild(userId: string) {
             });
         }
     }
+    await setQuestions(questions);
 }
 
 // one rebuild at a time, so two calls cannot mix

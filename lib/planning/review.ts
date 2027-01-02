@@ -60,13 +60,13 @@ export function buildReview(date: string, day: DayClass[], tasks: DayTask[], don
 }
 
 const NEXT_GAP = 5 * 60000; // something starting this soon counts as "starts right away"
+const RING_WINDOW = 12 * 60000; // same as the alarm screen: covers one snooze
 
 interface AlarmClass extends DayClass { alarm_enabled: boolean }
 interface AlarmTask extends DayTask { alarm_enabled: boolean }
 
-// Which items need their own "Done?" notification, and when. If the next item
-// starts right away and has an alarm, that alarm is the place to ask.
-export function planChecks(date: string, day: AlarmClass[], tasks: AlarmTask[], doneClasses: string[], now: number) {
+// every unfinished item, when it ends, and when the next alarm starts right after it
+function unfinished(date: string, day: AlarmClass[], tasks: AlarmTask[], doneClasses: string[]) {
     const items = [
         ...day.filter((e) => !e.postponed).map((e) => ({
             kind: "class" as const, id: e.id, title: e.subject, alarm: e.alarm_enabled,
@@ -83,10 +83,27 @@ export function planChecks(date: string, day: AlarmClass[], tasks: AlarmTask[], 
         return d.getTime();
     };
 
-    return items.flatMap((item) => {
+    return items.filter((i) => !i.done).map((item) => {
         const at = Math.max(...item.parts.map((p) => endsAt(date, p.start, p.end)));
-        const askedByNext = items.some((other) => other !== item && other.alarm &&
-            other.parts.some((p) => startsAt(p.start) >= at && startsAt(p.start) <= at + NEXT_GAP));
-        return item.done || at <= now || askedByNext ? [] : [{ kind: item.kind, id: item.id, title: item.title, at }];
+        const next = items
+            .filter((other) => other !== item && other.alarm)
+            .flatMap((other) => other.parts.map((p) => startsAt(p.start)))
+            .filter((start) => start >= at && start <= at + NEXT_GAP);
+        return { kind: item.kind, id: item.id, title: item.title, at, nextAt: next.length ? Math.min(...next) : null };
     });
+}
+
+// silent notifications: free time follows, so nothing else will ask
+export function planChecks(date: string, day: AlarmClass[], tasks: AlarmTask[], doneClasses: string[], now: number) {
+    return unfinished(date, day, tasks, doneClasses)
+        .filter((i) => i.nextAt === null && i.at > now)
+        .map((i) => ({ kind: i.kind, id: i.id, title: i.title, at: i.at }));
+}
+
+// alarm screen questions: the next alarm asks about the item before it
+export function planQuestions(date: string, day: AlarmClass[], tasks: AlarmTask[], doneClasses: string[], now: number) {
+    return unfinished(date, day, tasks, doneClasses).flatMap((i) =>
+        i.nextAt !== null && i.nextAt > now - RING_WINDOW
+            ? [{ at: i.nextAt, kind: i.kind, id: i.id, date, title: i.title }]
+            : []);
 }
