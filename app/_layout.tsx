@@ -4,7 +4,9 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/core/supabaseClient";
 import { StatusBar } from "expo-status-bar";
-import { View } from "react-native";
+import { Alert, AppState, View } from "react-native";
+import { clearChecks, syncChecks } from "@/lib/alarms/checkAlerts";
+import { setDone } from "@/lib/tasks/reviewData";
 import { allPermissionsGranted } from "@/lib/alarms/permissions";
 import { resyncAlarms } from "@/lib/alarms/resyncAlarms";
 import * as Notifications from "expo-notifications";
@@ -36,12 +38,35 @@ export default function RootLayout() {
     if (session?.user.id) scheduleNightReview().catch(console.error);
   }, [session?.user.id]);
 
-  // tapping the night reminder opens the day check
+  // rebuild the "Done?" notifications when the app opens or closes
+  useEffect(() => {
+    if (session === undefined) return;
+    const id = session?.user.id;
+    if (!id) {
+      clearChecks().catch(console.error); // signed out: no titles left behind
+      return;
+    }
+    const sync = () => { syncChecks(id).catch(console.error); };
+    sync();
+    const sub = AppState.addEventListener("change", sync);
+    return () => sub.remove();
+  }, [session === undefined, session?.user.id]);
+
+  // tapping a reminder opens the day check; its Done button also ticks the item
   const tapped = Notifications.useLastNotificationResponse();
   useEffect(() => {
-    if (!session || tapped?.notification.request.content.data?.screen !== "review") return;
+    const data = tapped?.notification.request.content.data;
+    if (!session || !tapped || data?.screen !== "review") return;
     Notifications.clearLastNotificationResponse();
-    router.push("/review");
+    (async () => {
+      const { kind, id, date } = data;
+      if (tapped.actionIdentifier === "done" && (kind === "class" || kind === "task")
+        && typeof id === "string" && typeof date === "string") {
+        await setDone({ kind, id }, date, true);
+        await Notifications.dismissNotificationAsync(tapped.notification.request.identifier);
+      }
+      router.push("/review");
+    })().catch((err) => Alert.alert("Could not save", err?.message || String(err)));
   }, [session, tapped]);
 
   useEffect(() => {

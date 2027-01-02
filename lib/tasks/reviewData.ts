@@ -12,7 +12,7 @@ export async function loadReview(userId: string, date: string): Promise<CheckIte
     return buildReview(date, day, tasks, (log.data ?? []).map((r) => r.event_id as string), Date.now());
 }
 
-export async function setDone(item: CheckItem, date: string, done: boolean) {
+export async function setDone(item: Pick<CheckItem, "kind" | "id">, date: string, done: boolean) {
     const { error } = item.kind === "task"
         ? await supabase.from("tasks").update({ status: done ? "done" : "pending" }).eq("id", item.id)
         : done
