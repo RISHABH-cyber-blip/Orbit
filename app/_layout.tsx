@@ -7,6 +7,8 @@ import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
 import { allPermissionsGranted } from "@/lib/alarms/permissions";
 import { resyncAlarms } from "@/lib/alarms/resyncAlarms";
+import * as Notifications from "expo-notifications";
+import { scheduleNightReview } from "@/lib/alarms/nightReview";
 
 export default function RootLayout() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -28,6 +30,19 @@ export default function RootLayout() {
       await AsyncStorage.setItem("alarmsFor", id);
     })().catch(console.error);
   }, [session?.user.id]);
+
+
+  useEffect(() => {
+    if (session?.user.id) scheduleNightReview().catch(console.error);
+  }, [session?.user.id]);
+
+  // tapping the night reminder opens the day check
+  const tapped = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    if (!session || tapped?.notification.request.content.data?.screen !== "review") return;
+    Notifications.clearLastNotificationResponse();
+    router.push("/review");
+  }, [session, tapped]);
 
   useEffect(() => {
     if (session === undefined) return;
@@ -54,6 +69,7 @@ export default function RootLayout() {
         <Stack.Screen name="login" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="setup" />
+        <Stack.Screen name="review" options={{ headerShown: true, title: "Day check", headerStyle: { backgroundColor: "#14171F" }, headerTintColor: "#EDEBE3" }} />
         <Stack.Screen name="profile" options={{ headerShown: true, title: "Profile", headerStyle: { backgroundColor: "#14171F" }, headerTintColor: "#EDEBE3" }} />
       </Stack>
     </>
